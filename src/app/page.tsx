@@ -23,7 +23,7 @@ const HomeTournamentMatchFinder = memo(dynamic(() => import("./_components/home/
 HomeTournamentMatchFinder.displayName = 'HomeTournamentMatchFinder';
 
 export default function Home() {
-  noStore();
+  // noStore();
   // const session = await getServerAuthSession();
   const session = useSession();
   const [error] = useState<string>("");

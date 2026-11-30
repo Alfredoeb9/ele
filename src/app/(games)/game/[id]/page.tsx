@@ -87,11 +87,16 @@ export default function Game() {
   }
 
   const games = allGames?.data ?? [];
+  const currentGame = gameData.data?.game;
 
   const normalizedGameFromPath = gameFromPath.toLowerCase();
   const isGameInCollection = games.some(
     (game) => game.game.replaceAll(" ", "-").toLowerCase() === normalizedGameFromPath
   );
+
+  console.log("gameFromPath", gameFromPath)
+  console.log("normalizedGameFromPath", normalizedGameFromPath)
+  console.log("isGameInCollection", isGameInCollection)
 
   return (
     <main className="bg-neutral-600">
@@ -120,8 +125,8 @@ export default function Game() {
             <div className="absolute right-5 flex w-36 justify-end">
               <Select
                 label="Game Drop down"
-                defaultSelectedKeys={isGameInCollection ? [gameFromPath] : []}
-                disabledKeys={isGameInCollection ? [gameFromPath] : []}
+                defaultSelectedKeys={currentGame ? [currentGame.id] : []}
+                disabledKeys={currentGame ? [currentGame.id] : []}
                 selectionMode="single"
               >
                 {games.map((game) => {

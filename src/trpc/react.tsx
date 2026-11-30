@@ -67,10 +67,10 @@ const createQueryClient = () =>
     defaultOptions: {
       queries: {
         staleTime: 5 * 60 * 1000, // 5 minutes - reduce unnecessary refetches
-        refetchOnMount: "always",
-        retryOnMount: true,
+        refetchOnMount: true,
+        // retryOnMount: true,
         refetchOnWindowFocus: false, // Good for improved user experience
-        refetchOnReconnect: true,
+        refetchOnReconnect: false,
         retry: (failureCount, error) => {
           // Only retry network-related errors, not application errors
           // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
@@ -85,8 +85,7 @@ const createQueryClient = () =>
       },
       mutations: {
         // Add options for mutations
-        retry: 1, // Only retry mutations once
-        networkMode: "always",
+        retry: false, // Only retry mutations once
       },
     },
   });

@@ -54,7 +54,7 @@ export default function Header() {
   const usersNotifications = api.user.getNotifications.useQuery(
     { id: session.data?.user?.id! },
     {
-      enabled: !!sessionUser?.id && currentUser.isSuccess,
+      enabled: Boolean(sessionUser?.id),
       refetchOnMount: true,
       refetchOnReconnect: true,
       refetchOnWindowFocus: true,
