@@ -9,7 +9,7 @@ import {
   SelectItem,
   Button,
 } from "@nextui-org/react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { ToastContainer, toast } from "react-toastify";
 import {
   useStripe,
@@ -18,7 +18,6 @@ import {
   Elements,
 } from "@stripe/react-stripe-js";
 
-import { addCashSelectOptions } from "@/lib/sharedData";
 import { addCashToAccount } from "../actions/actions";
 import getStripe from "@/lib/utils/get-stripejs";
 import { api } from "@/trpc/react";
@@ -44,11 +43,12 @@ export function StripePaymentForm({
   amount,
   onSuccess,
 }: StripePaymentFormTypes) {
+  const {onClose} = useDisclosure();
   const stripe = useStripe();
   const elements = useElements();
   const utils = api.useUtils();
   const [isLoading, setIsLoading] = useState(false);
-  const [clientSecret, setClientSecret] = useState("");
+  const submittingRef = useRef(false);
 
   const updateBalance = api.stripe.updateStripeBalance.useMutation({
     onSuccess: async () => {
@@ -57,53 +57,35 @@ export function StripePaymentForm({
     },
   });
 
-  // Get client secret when component mounts
-  useEffect(() => {
-    async function createPaymentIntent() {
-      if (!stripeId) {
-        toast.error("Stripe account is required for payment processing");
-        return;
-      }
-
-      setIsLoading(true);
-
-      try {
-        // Make sure addCashToAccount is properly awaited and returns the expected data
-        const result = await addCashToAccount(amount, userId, stripeId);
-        if (result && result.client_secret) {
-          setClientSecret(result.client_secret);
-        } else {
-          throw new Error("Failed to create payment intent");
-        }
-      } catch (error) {
-        const errorMessage =
-          error instanceof Error ? error.message : "An unknown error occurred";
-        toast.error(errorMessage);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-
-    createPaymentIntent().catch(console.error);
-  }, [amount, userId, stripeId]);
-
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
-    if (!stripe || !elements) {
+    if (!stripe || !elements || submittingRef.current) {
       // Stripe.js has not loaded yet. Make sure to disable
       // form submission until Stripe.js has loaded.
       return;
     }
 
+    if (!stripeId) {
+      toast.error("Stripe account is required for payment processing", { toastId: "missing-stripe-account" });
+      return;
+    }
+
     setIsLoading(true);
+    submittingRef.current = true;
 
     try {
+      const result = await addCashToAccount(amount, userId, stripeId);
+
+      if (!result?.client_secret) {
+        throw new Error("Failed to create payment intent");
+      }
+
       const cardElement = elements.getElement(CardElement);
       if (!cardElement) throw new Error("Card element not found");
 
       const { error, paymentIntent } = await stripe.confirmCardPayment(
-        clientSecret,
+        result.client_secret,
         {
           payment_method: {
             card: cardElement,
@@ -113,25 +95,29 @@ export function StripePaymentForm({
 
       if (error) {
         throw new Error(error.message);
-      } else if (paymentIntent.status === "succeeded") {
+      }
+
+      if (paymentIntent.status === "succeeded") {
         console.log("payment", paymentIntent);
         // payment successful - now update the stipe balance
-        if (stripeId) {
+        // if (stripeId) {
           // call the mutation to update stripe balance
-          await updateBalance.mutateAsync({
-            stripeId: stripeId,
-            paymentIntent: paymentIntent.amount,
-          });
-          console.log("Balance updated successfully");
-        }
-        toast.success("Payment successful!");
+        await updateBalance.mutateAsync({
+          stripeId: stripeId,
+          paymentIntent: paymentIntent.amount,
+        });
+        console.log("Balance updated successfully");
+        // }
+        toast.success("Payment successful!", { toastId: "payment-success"});
         onSuccess();
       }
     } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : "Payment failed";
-      toast.error(errorMessage);
+      toast.error(
+        error instanceof Error ? error.message : "Payment failed",
+        { toastId: "payment-error" },
+      );
     } finally {
+      submittingRef.current = false;
       setIsLoading(false);
     }
   };
@@ -157,13 +143,13 @@ export function StripePaymentForm({
         />
       </div>
       <div className="mt-2 flex justify-end gap-2 md:gap-3 xl:gap-4">
-        <button
+        {/* <button
           type="button"
           className="text-red-500"
-          // onClick={onClose}
+          onClick={onClose}
         >
           Cancel
-        </button>
+        </button> */}
         <button
           type="submit"
           // FIX: Make sure stripe is not a Promise
@@ -183,7 +169,6 @@ export default function AddCashModal({
   userId,
   stripeId,
 }: CreateNewTicketTypes) {
-  const { onClose } = useDisclosure();
   const [size] = useState<string>("md");
   const [selectedAmount, setSelectedAmount] = useState<string>("$ 10");
   const [showPaymentForm, setShowPaymentForm] = useState(false);
@@ -203,7 +188,7 @@ export default function AddCashModal({
 
   return (
     <Modal
-      size={size as any}
+      size={size as "md"}
       isOpen={open}
       onClose={handleModalClose}
       classNames={{ wrapper: "h-[50dvh] sm:h-[100dvh]" }}
@@ -239,7 +224,7 @@ export default function AddCashModal({
                     ))}
                   </div>
                   <div className="mt-4 flex justify-end">
-                    <button className="text-red-500" onClick={handleModalClose}>
+                    <button type="button" className="text-red-500" onClick={handleModalClose}>
                       Cancel
                     </button>
                   </div>

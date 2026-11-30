@@ -65,14 +65,15 @@ export default function Header() {
   const sub = userData?.subscription;
   const stripeAccount = userData?.stripeAccount;
   const balance = formatStripeBalance(stripeAccount?.balance);
+  const now = Math.floor(Date.now() / 1000);
   
   const notificationCount = useMemo(() => {
     return usersNotifications?.data?.length || 0;
   }, [usersNotifications?.data?.length]);
 
-  const hasSubscription = useMemo(() => {
-    return sub?.id && sub.id !== "";
-  }, [sub?.id]);
+  const hasSubscription =
+    sub?.stripeSubscriptionStatus === "active" &&
+    (sub.stripeCurrentPeriodEnd ?? 0) > now;
 
   useEffect(() => {
     const errors = [];

@@ -5,13 +5,13 @@ import React from "react"
 
 const SkeletonRow = ({ columns }: { columns: number }) => {
     return (
-      <TableRow>
+      <div>
         {Array.from({ length: columns }).map((_, index) => (
-          <TableCell key={index}>
+          <div key={index}>
             <div className="h-4 w-full bg-gray-200 animate-pulse rounded"></div>
-          </TableCell>
+          </div>
         ))}
-      </TableRow>
+      </div>
     );
 };
 

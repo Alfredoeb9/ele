@@ -4,7 +4,7 @@ import { env } from "@/env";
 import { stripe } from "@/lib/stripe";
 import { getServerSession } from "next-auth";
 
-export async function checkoutSubscriptionAction(plan: number, userId: string) {
+export async function checkoutSubscriptionAction(plan: number, userId?: string) {
   const session = await getServerSession();
 
   if (!session?.user.email) {
@@ -22,9 +22,11 @@ export async function checkoutSubscriptionAction(plan: number, userId: string) {
   return stripe.checkout.sessions.create({
     mode: "subscription",
     payment_method_types: ["card", "us_bank_account"],
-    metadata: {
-      userId: userId,
-      email: session.user.email,
+    subscription_data: {
+      metadata: {
+        userId: session.user.id,
+        email: session.user.email,
+      },
     },
     line_items: [
       {

@@ -1,6 +1,6 @@
 "use client";
 import { api } from "@/trpc/react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useParams } from "next/navigation";
 import { Avatar, Button, Divider, useDisclosure } from "@nextui-org/react";
 import { useSession } from "next-auth/react";
 import { useEffect, useState } from "react";
@@ -18,6 +18,7 @@ import {
 import Link from "next/link";
 import WithDrawCash from "@/app/_components/modals/WithdrawCash";
 import { formatStripeBalance } from "@/lib/utils/utils";
+import SkeletonRow from "@/app/_components/SkeletonRow";
 
 interface gamerTagDataTypes {
   gamerTagData: [{ type: string; gamerTag: string }];
@@ -28,7 +29,7 @@ export default function Profile() {
   const router = useRouter();
   const utils = api.useUtils();
   const pathname = usePathname();
-  const session = useSession();
+  // const session = useSession();
   const [error, setError] = useState<string>("");
   const [path] = useState<string>("profile");
   const [areFriends, setAreFriends] = useState<boolean>(false);
@@ -36,7 +37,15 @@ export default function Profile() {
     team_id: string;
     tournament_id: string;
   }>>([]);
+  const { id } = useParams<{ id: string }>();
+  const { data: session, status } = useSession();
 
+  const profileUsername = decodeURIComponent(id);
+  const isOwnProfile =
+    status === "authenticated" &&
+    session?.user.username === profileUsername;
+
+  
   let userFromPath = pathname.split("/")[2];
 
   if (userFromPath.includes("%20")) {
@@ -60,7 +69,7 @@ export default function Profile() {
     }
   }, [userFromPath, router]);
 
-  const userSession = session.data?.user;
+  const userSession = session?.user;
 
   const getUserData = api.user.getSingleUserWithTeams.useQuery(
     { username: userFromPath, path: path },
@@ -98,6 +107,8 @@ export default function Profile() {
   const usersUpcomingMatches = user?.matches;
   const stripeAccount = user?.stripeAccount;
   const usersTeams = user?.teams;
+
+  console.log("user", user);
 
   useEffect(() => {
     const allTournaments: Array<{team_id: string; tournament_id: string}> = [];
@@ -178,6 +189,10 @@ export default function Profile() {
     }
   }
 
+  if (status === "loading") {
+    return <SkeletonRow columns={1} />;
+  } 
+
   // finalize how i want to grab recent matches, if on profile path (which means viewing users)
   //then we can grab only solo games or find a way to get all teams users is assigned to (solo, duos, teams, etc...)
   // and then display upcoming matches
@@ -227,7 +242,15 @@ export default function Profile() {
                 </div>
 
                 <div className="flex flex-col gap-1 text-center">
-                  {userSession?.username === user?.username ? (
+                  {isOwnProfile ? (
+                    <>
+                      <Link href="/account-manage#connect-accounts" className="rounded-xl bg-neutral-300 px-2 py-2 text-base transition-all hover:bg-neutral-400">Connect Accounts</Link>
+                      <Button onPress={onOpen} className="text-white" color="success">Withdraw Cash</Button>
+                    </>
+                  ) : (
+                    <Button>Send Friend Request</Button>
+                  )}
+                  {/* {userSession?.username === user?.username ? (
                     <>
                       <Link
                         href={"/account-manage#connect-accounts"}
@@ -273,7 +296,7 @@ export default function Profile() {
                     >
                       Send Friend Request
                     </Button>
-                  )}
+                  )} */}
                 </div>
               </div>
 

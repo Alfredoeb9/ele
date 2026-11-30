@@ -225,6 +225,8 @@ export default function Team() {
     }
   }, [team?.members, session?.data?.user?.email]);
 
+  console.log("Team data:", team)
+
   return (
     <div className="bg-neutral-600">
       <div className="relative z-0 h-[300px] w-full bg-mw3_team_background from-white to-neutral-400 bg-cover bg-no-repeat object-cover after:relative after:left-0 after:top-0 after:block after:h-full after:w-full after:bg-gradient-to-br after:opacity-50"></div>

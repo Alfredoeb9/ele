@@ -794,6 +794,7 @@ export const subscription = createTable("subscription", {
   stripeSubscriptionId: text("stripe_subscription_id", { length: 191 }),
   stripePriceId: text("stripe_price_id", { length: 191 }),
   stripeCustomerId: text("stripe_customer_id", { length: 191 }),
+  stripeSubscriptionStatus: text("stripe_subscription_status", { length: 32 }),
   stripeCurrentPeriodEnd: int("stripe_current_period_end"),
   createdAt: int("created_at", { mode: "timestamp" })
     .default(sql`(strftime('%s', 'now'))`)
