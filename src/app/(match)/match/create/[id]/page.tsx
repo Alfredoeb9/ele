@@ -11,7 +11,7 @@ import {
   SelectItem,
 } from "@nextui-org/react";
 import { api } from "@/trpc/react";
-import { usePathname, useRouter, useSearchParams, useParams } from "next/navigation";
+import { useRouter, useSearchParams, useParams } from "next/navigation";
 import { Rules, gameTitles, teamSizeRender } from "@/lib/sharedData";
 import { useSession } from "next-auth/react";
 import { ToastContainer, toast } from "react-toastify";
@@ -20,7 +20,6 @@ import { decodeUrlString } from "@/lib/utils/utils";
 type GameRules = Record<string, string[]>;
 
 export default function CreateMatch() {
-  const pathname = usePathname();
   const router = useRouter();
   const session = useSession();
   const searchParamsNext = useSearchParams();
@@ -366,7 +365,7 @@ export default function CreateMatch() {
               gameTitle: gameData?.game,
               matchTitle: selectedGameTitle!,
               rules: confirmedGameRules,
-              teamCategory: teamCatNext!,
+              teamCategory: teamCatNext,
               teamName: teamName!,
               teamSize: String(teamSize),
               matchEntry: Number(matchEntry),

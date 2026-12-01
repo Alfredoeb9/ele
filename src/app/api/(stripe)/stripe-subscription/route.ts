@@ -6,11 +6,6 @@ import { db } from "@/server/db";
 import { subscription } from "@/server/db/schema";
 import { env } from "@/env";
 
-type Metadata = {
-  userId: string;
-  credits: string;
-};
-
 async function saveSubscription(stripeSubscription: Stripe.Subscription) {
   const userId = stripeSubscription.metadata.userId;
 
@@ -74,7 +69,7 @@ export async function POST(req: NextRequest) {
   try {
     switch (event.type) {
       case "checkout.session.completed": {
-        const session = event.data.object as Stripe.Checkout.Session;
+        const session = event.data.object;
 
         if (!session.subscription) {
           throw new Error("Checkout session has no subscription");
@@ -92,13 +87,13 @@ export async function POST(req: NextRequest) {
 
       case "customer.subscription.updated":
       case "customer.subscription.deleted": {
-        const stripeSubscription = event.data.object as Stripe.Subscription;
+        const stripeSubscription = event.data.object;
         await saveSubscription(stripeSubscription);
         break;
       }
 
       case "invoice.payment_failed": {
-        const invoice = event.data.object as Stripe.Invoice;
+        const invoice = event.data.object;
 
         if (invoice.subscription) {
           const stripeSubscription = await stripe.subscriptions.retrieve(
