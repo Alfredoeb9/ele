@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
-import { Select, SelectItem } from "@nextui-org/react";
+import { Select } from "@nextui-org/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.min.css";
@@ -12,7 +12,6 @@ export default function Enroll() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const session = useSession();
-  // const [error, setError] = useState<any>(null);
   const [gameIdError, setGameIdError] = useState<boolean>(false);
   const [selectedGames, setSelectedGames] = useState<string>("");
   const [teamName, setTeamName] = useState<string>("");
@@ -57,7 +56,6 @@ export default function Enroll() {
 
   const currentUser = api.user.getSingleUserByTeamId.useQuery(
     {
-      email: session?.data?.user.email!,
       gameId: tournament.data && (tournament?.data[0]?.game as string | any),
     },
     {

@@ -51,7 +51,7 @@ export default function TeamSettings() {
   // if (session.status === "unauthenticated") router.push("/sign-in");
 
   const currentUser = api.user.getSingleUserWithTeamMembers.useQuery(
-    { email: session.data?.user?.email! },
+    undefined,
     { enabled: session.status === "authenticated" },
   );
 

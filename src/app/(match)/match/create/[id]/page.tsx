@@ -11,11 +11,13 @@ import {
   SelectItem,
 } from "@nextui-org/react";
 import { api } from "@/trpc/react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams, useParams } from "next/navigation";
 import { Rules, gameTitles, teamSizeRender } from "@/lib/sharedData";
 import { useSession } from "next-auth/react";
 import { ToastContainer, toast } from "react-toastify";
 import { decodeUrlString } from "@/lib/utils/utils";
+
+type GameRules = Record<string, string[]>;
 
 export default function CreateMatch() {
   const pathname = usePathname();
@@ -25,15 +27,14 @@ export default function CreateMatch() {
   const teamName = searchParamsNext.get("teamName");
   const teamIdNext = searchParamsNext.get("teamId");
   const teamCatNext = searchParamsNext.get("teamCategory");
+  const {id } = useParams<{ id: string }>();
   const [loading] = useState<boolean>(false);
-  const [selectedGames, setSelectedGames] = useState<string>(
-    decodeUrlString(pathname.split("/")[3]),
-  );
-  const [confirmedGameRules, setConfirmedGameRules] = useState<any>([]);
+  const selectedGames = decodeUrlString(id).replaceAll("-", " ");
+  const [confirmedGameRules, setConfirmedGameRules] = useState<Record<string, string>[]>([]);
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
-  const [gameRules, setGameRules] = useState<any>([]);
-  const [gameTitle, setGameTitles] = useState<any[]>([]);
-  const [teamSize, setTeamSize] = useState(null);
+  const [gameRules, setGameRules] = useState<GameRules>({});
+  const [gameTitle, setGameTitles] = useState<string[]>([]);
+  const [teamSize, setTeamSize] = useState<number | null>(null);
   const [matchEntry, setMatchEntry] = useState<number | string>(1);
   const [startTime, setStartTime] = useState(
     `${new Date().toISOString().slice(0, 16)}`,
@@ -152,20 +153,39 @@ export default function CreateMatch() {
     const gameData = getSingleGame.data?.game;
 
 
-  useEffect(() => {
-    if (!gameData) return;
+  // useEffect(() => {
+  //   if (!gameData || !teamCatNext) return;
 
-    if (selectedGames.length > 0) {
-      Rules.find((ele: any) => setGameRules(ele[gameData.game]));
-      gameTitles.find((title: any) =>
-        setGameTitles(title[gameData.game][teamCatNext!]),
-      );
-      //@ts-expect-error using dynamic values to render value
-      setTeamSize(teamSizeRender[0][`${selectedGames}`][teamCatNext]);
-    } else {
-      setSelectedGames(pathname.split("/")[3]);
-    }
-  }, [selectedGames, gameRules, gameData, pathname, teamCatNext]);
+  //   if (selectedGames.length > 0) {
+  //     Rules.find((ele: any) => setGameRules(ele[gameData.game]));
+  //     gameTitles.find((title: any) =>
+  //       setGameTitles(title[gameData.game][teamCatNext!]),
+  //     );
+  //     //@ts-expect-error using dynamic values to render value
+  //     setTeamSize(teamSizeRender[0][`${selectedGames}`][teamCatNext]);
+  //   } else {
+  //     setSelectedGames(pathname.split("/")[3]);
+  //   }
+  // }, [selectedGames, gameRules, gameData, pathname, teamCatNext]);
+  useEffect(() => {
+    if (!gameData || !teamCatNext) return;
+
+    const rulesByGame = Rules[0] as Record<string, GameRules | undefined>;
+
+    const titlesByGame = gameTitles[0] as Record<
+      string,
+      Record<string, string[]> | undefined
+    >;
+
+    const sizesByGame = teamSizeRender[0] as Record<
+      string,
+      Record<string, number> | undefined
+    >;
+
+    setGameRules(rulesByGame[gameData.game] ?? {});
+    setGameTitles(titlesByGame[gameData.game]?.[teamCatNext] ?? []);
+    setTeamSize(sizesByGame[selectedGames]?.[teamCatNext] ?? null);
+  }, [gameData, selectedGames, teamCatNext]);
 
   if (!gameData) return null;
 
@@ -319,20 +339,20 @@ export default function CreateMatch() {
           className="mt-4 flex w-full justify-center rounded-md bg-indigo-600 px-3 py-3 text-lg font-semibold leading-6 text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:bg-slate-500"
           disabled={
             selectedGames.length === 0 ||
-            gameRules.length <= 0 ||
+            Object.keys(gameRules).length <= 0 ||
             selectedGameTitle === null ||
             selectedGameTitle.length <= 0 ||
-            matchEntry === 0 ||
+            Number(matchEntry) <= 0 ||
             loading
           }
           onClick={(e) => {
             e.preventDefault();
             createGame.mutate({
-              gameTitle: selectedGames,
+              gameTitle: gameData?.game,
               matchTitle: selectedGameTitle!,
               rules: confirmedGameRules,
               teamCategory: teamCatNext!,
-              teamName: teamIdNext!,
+              teamName: teamName!,
               createdBy: session?.data?.user.username!,
               teamSize: String(teamSize),
               matchEntry: Number(matchEntry),

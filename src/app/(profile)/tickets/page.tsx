@@ -59,7 +59,7 @@ export default function TicketsDashboard() {
   const [modalPath, setModalPath] = useState<string>("");
 
   const userTicketsData = api.user.getUserDataWithTickets.useQuery(
-    { id: session.data?.user.id! },
+    undefined,
     { enabled: session.status === "authenticated" },
   );
 

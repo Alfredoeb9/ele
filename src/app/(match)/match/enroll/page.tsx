@@ -105,7 +105,6 @@ export default function Enroll() {
 
   const currentUser = api.user.getSingleUserByTeamId.useQuery(
     {
-      email: session?.data?.user.email!,
       gameId: gameT,
       pathname: pathname,
       cat: category!,

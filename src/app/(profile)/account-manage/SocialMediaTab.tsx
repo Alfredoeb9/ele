@@ -84,7 +84,6 @@ export default function SocialMediaTab({
           disabled={updateSocialMedia.isPending}
           onPress={() =>
             updateSocialMedia.mutate({
-              email: session.data?.user.email!,
               socialMedia: [...socialTags],
             })
           }

@@ -70,25 +70,23 @@ export const createRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      try {
-        const matchId = crypto.randomUUID();
-        await ctx.db.transaction(async (tx) => {
-          await tx.insert(moneyMatch).values({
-            matchId: matchId,
-            teamName: input.teamName,
-            createdBy: input.createdBy,
-            matchName: input.matchTitle,
-            matchType: input.teamCategory,
-            matchEntry: input.matchEntry,
-            teamSize: input.teamSize,
-            startTime: input.startTime,
-            rules: input.rules,
-            gameTitle: input.gameTitle,
-            platform: input.platforms,
-          });
-        });
-      } catch (error) {
-        throw new Error(error as string);
-      }
-    }),
+      const [createdMatch] = await ctx.db
+        .insert(moneyMatch)
+        .values({
+          matchId: crypto.randomUUID(),
+          teamName: input.teamName,
+          createdBy: ctx.session.user.username,
+          matchName: input.matchTitle,
+          matchType: input.teamCategory,
+          matchEntry: input.matchEntry,
+          teamSize: input.teamSize,
+          startTime: input.startTime,
+          rules: input.rules,
+          gameTitle: input.gameTitle,
+          platform: input.platforms,
+        })
+        .returning();
+
+      return createdMatch;
+  }),
 });

@@ -51,7 +51,7 @@ export default function AccountSettings() {
   // }, [currentInput, gamerTags])
 
   const getSingleUser = api.user.getSingleUserWithAccountInfo.useQuery(
-    { email: session.data?.user.email! },
+    undefined,
     { enabled: session.status === "authenticated" },
   );
 

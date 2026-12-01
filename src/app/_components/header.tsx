@@ -47,12 +47,12 @@ export default function Header() {
   const sessionUser = session.data?.user;
 
   const currentUser = api.user.getSingleUser.useQuery(
-    { email: session.data?.user?.email! },
+    undefined,
     { enabled: session.status === "authenticated" ? true : false },
   );
 
   const usersNotifications = api.user.getNotifications.useQuery(
-    { id: session.data?.user?.id! },
+    undefined,
     {
       enabled: Boolean(sessionUser?.id),
       refetchOnMount: true,
@@ -60,6 +60,8 @@ export default function Header() {
       refetchOnWindowFocus: true,
     },
   );
+
+  console.log("currentUser", currentUser);
 
   const userData = currentUser?.data;
   const sub = userData?.subscription;
@@ -180,28 +182,24 @@ export default function Header() {
       const metaData = notification.metaData as TeamInviteMetaData;
       
       acceptRequest.mutate({
-        userId: sessionUser.id,
+        
         targetId: notification.from,
         id: notification.id,
         type: notification.type,
         teamId: metaData?.teamId ?? "",
         game: metaData?.game ?? "",
         teamName: metaData?.teamName ?? "",
-        targetEmail: sessionUser.email!,
-        userName: sessionUser.username,
+  
       });
     } else if (notification.type === "invite") {
       // Friend invite - no team properties needed
       acceptRequest.mutate({
-        userId: sessionUser.id,
         targetId: notification.from,
         id: notification.id,
         type: notification.type,
         teamId: "", // Empty for friend requests
         game: "",
         teamName: "",
-        targetEmail: sessionUser.email!,
-        userName: sessionUser.username,
       });
     }
   }, [sessionUser, acceptRequest]);
@@ -213,8 +211,8 @@ export default function Header() {
     }
 
     declineFriendRequest.mutate({
-      userId: session.data?.user?.id,
-      targetId: notification.from,
+      // userId: session.data?.user?.id,
+      // targetId: notification.from,
       notificationID: notification.id,
     });
   }, [session.data?.user?.id, declineFriendRequest]);

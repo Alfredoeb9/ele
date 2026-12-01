@@ -80,7 +80,6 @@ export default function GamerTagTab({
           disabled={updateGamerTag.isPending}
           onPress={() =>
             updateGamerTag.mutate({
-              email: session.data?.user.email!,
               gamerTags: [...gamerTags],
             })
           }

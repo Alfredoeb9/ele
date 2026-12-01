@@ -67,7 +67,7 @@ export default function Friends() {
   // if (session.status === "unauthenticated") router.push("/sign-in");
 
   const userFriendData = api.user.getUserWithFriends.useQuery(
-    { id: session.data?.user.id! },
+    undefined,
     { enabled: session.status === "authenticated" ? true : false },
   );
 

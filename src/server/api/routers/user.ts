@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { and, eq, sql, desc } from "drizzle-orm";
 import bcrypt from "bcryptjs";
-import { createTRPCRouter, publicProcedure } from "@/server/api/trpc";
+import { createTRPCRouter, protectedProcedure, publicProcedure } from "@/server/api/trpc";
 import {
   followsTables,
   gamerTags,
@@ -15,7 +15,6 @@ import {
   verificationTokens,
 } from "@/server/db/schema";
 import { createRandomUUID, createToken, emailRegx } from "@/lib/utils/utils";
-// import { sentVerifyUserEmail } from "@/app/api/auth/[...nextauth]/mailer";
 import { env } from "@/env";
 
 
@@ -152,37 +151,23 @@ export const userRouter = createTRPCRouter({
       }
     }),
 
-  getSingleUser: publicProcedure
+  getSingleUser: protectedProcedure
+  .query(async ({ ctx }) => {
+    return ctx.db.query.users.findFirst({
+      where: eq(users.id, ctx.session.user.id),
+      columns:{
+        password: false,
+      },
+      with: {
+        subscription: true,
+        stripeAccount: true,
+      },
+    });
+  }),
+
+  getSingleUserByTeamId: protectedProcedure
     .input(
       z.object({
-        email: z.string().min(1),
-      }),
-    )
-    .query(async ({ ctx, input }) => {
-      try {
-        const currentUser = await ctx.db.query.users.findFirst({
-          where: eq(users.email, input.email),
-          columns: {
-            password: false,
-          },
-          with: {
-            subscription: true,
-            stripeAccount: true,
-          },
-        });
-
-        if (!currentUser) throw new Error("No user with such credentials");
-
-        return currentUser;
-      } catch (error) {
-        throw new Error(error as string);
-      }
-    }),
-
-  getSingleUserByTeamId: publicProcedure
-    .input(
-      z.object({
-        email: z.string().min(1),
         gameId: z.string().min(1),
         pathname: z.string().min(1).optional(),
         cat: z.string().min(1).optional(),
@@ -190,9 +175,11 @@ export const userRouter = createTRPCRouter({
     )
     .query(async ({ ctx, input }) => {
       try {
+        const userEmail = ctx.session?.user.email!;
+
         if (input.pathname === "enroll") {
           const userWithSpecificTeam = await ctx.db.query.users.findFirst({
-            where: eq(users.email, input.email),
+            where: eq(users.email, userEmail),
             columns: {
               password: false,
             },
@@ -224,7 +211,7 @@ export const userRouter = createTRPCRouter({
           return userWithSpecificTeam;
         } else {
           const userWithSpecificTeam = await ctx.db.query.users.findFirst({
-            where: eq(users.email, input.email),
+            where: eq(users.email, userEmail),
             columns: {
               password: false,
             },
@@ -327,16 +314,13 @@ export const userRouter = createTRPCRouter({
       }
     }),
 
-  getSingleUserWithTeamMembers: publicProcedure
-    .input(
-      z.object({
-        email: z.string().min(1),
-      }),
-    )
+  getSingleUserWithTeamMembers: protectedProcedure
     .query(async ({ ctx, input }) => {
       try {
+        const userEmail = ctx.session?.user.email!;
+
         const currentUserWithTeamMembers = await ctx.db.query.users.findFirst({
-          where: eq(users.email, input.email),
+          where: eq(users.email, userEmail),
           columns: {
             password: false,
           },
@@ -359,16 +343,13 @@ export const userRouter = createTRPCRouter({
       }
     }),
 
-  getSingleUserWithAccountInfo: publicProcedure
-    .input(
-      z.object({
-        email: z.string().min(1),
-      }),
-    )
+  getSingleUserWithAccountInfo: protectedProcedure
     .query(async ({ ctx, input }) => {
       try {
+        const userEmail = ctx.session.user.email;
+
         const currentUserWithAccountInfo = await ctx.db.query.users.findFirst({
-          where: eq(users.email, input.email),
+          where: eq(users.email, userEmail!),
           columns: {
             password: false,
           },
@@ -397,20 +378,21 @@ export const userRouter = createTRPCRouter({
     }
   }),
 
-  sendFriendRequest: publicProcedure
+  sendFriendRequest: protectedProcedure
     .input(
       z.object({
-        userName: z.string().min(1),
-        id: z.string().min(1),
-        senderUserName: z.string().min(1),
+        targetUsername: z.string().min(1),
       }),
     )
     .mutation(async ({ ctx, input }) => {
       try {
+        const senderId = ctx.session.user.id;
+        const senderUsername = ctx.session.user.username;
+
         const isUserActive = await ctx.db
           .select()
           .from(users)
-          .where(eq(users.username, input.userName));
+          .where(eq(users.username, input.targetUsername));
 
         if (isUserActive.length <= 0) throw new Error("No user found");
 
@@ -420,8 +402,8 @@ export const userRouter = createTRPCRouter({
           .where(
             and(
               eq(notificationsTable.type, "invite"),
-              eq(notificationsTable.from, input.id),
-              eq(notificationsTable.userName, input.senderUserName),
+              eq(notificationsTable.from, senderId),
+              eq(notificationsTable.userName, senderUsername),
             ),
           );
         
@@ -430,11 +412,11 @@ export const userRouter = createTRPCRouter({
 
         const sentRequest = await ctx.db.insert(notificationsTable).values({
           userId: isUserActive[0].id, // target
-          from: input.id,
+          from: senderId,
           isRead: false,
           type: "invite",
           id: crypto.randomUUID(),
-          userName: input.senderUserName,
+          userName: senderUsername,
         });
 
         return sentRequest;
@@ -443,27 +425,28 @@ export const userRouter = createTRPCRouter({
       }
     }),
 
-  acceptFriendRequest: publicProcedure
+  acceptFriendRequest: protectedProcedure
     .input(
       z.object({
         targetId: z.string().min(1),
-        userId: z.string().min(1),
         id: z.string().min(1),
         type: z.string().min(1),
         teamName: z.string().min(1),
         game: z.string().min(1),
         teamId: z.string().min(1),
-        targetEmail: z.string().min(1),
-        userName: z.string().min(1),
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const targetEmail = ctx.session?.user.email;
+      const userName = ctx.session.user.name;
+      const userId = ctx.session.user.id;
+
       try {
         switch (input.type) {
           case "invite":
             await ctx.db.insert(followsTables).values({
               targetUser: input.targetId,
-              userId: input.userId,
+              userId: userId,
             });
 
             // remove from notification table
@@ -473,16 +456,15 @@ export const userRouter = createTRPCRouter({
               .where(eq(notificationsTable.id, input.id));
 
             return "user is now your friend";
-            break;
 
           case "team-invite":
             const t = await ctx.db.insert(teamMembersTable).values({
-              userId: input.targetEmail,
-              inviteId: input.userId,
+              userId: targetEmail!,
+              inviteId: userId,
               teamName: input.teamName,
               game: input.game,
               teamId: input.teamId,
-              userName: input.userName,
+              userName: userName!,
             });
 
             // remove from notification table
@@ -492,7 +474,6 @@ export const userRouter = createTRPCRouter({
               .where(eq(notificationsTable.id, input.id));
 
             return t;
-            break;
           default:
             break;
         }
@@ -501,20 +482,19 @@ export const userRouter = createTRPCRouter({
       }
     }),
 
-  declineRequest: publicProcedure
+  declineRequest: protectedProcedure
     .input(
       z.object({
-        targetId: z.string().min(1),
-        userId: z.string().min(1),
         notificationID: z.string().min(1),
       }),
     )
     .mutation(async ({ ctx, input }) => {
       try {
+        const userId = ctx.session.user.id;
         // remove from notification table
         await ctx.db
           .delete(notificationsTable)
-          .where(eq(notificationsTable.id, input.notificationID));
+          .where(and(eq(notificationsTable.id, input.notificationID), eq(notificationsTable.userId, userId)));
 
         return "user declined request";
       } catch (error) {
@@ -522,18 +502,15 @@ export const userRouter = createTRPCRouter({
       }
     }),
 
-  getNotifications: publicProcedure
-    .input(
-      z.object({
-        id: z.string().min(1),
-      }),
-    )
-    .query(async ({ ctx, input }) => {
+  getNotifications: protectedProcedure
+    .query(async ({ ctx }) => {
       try {
+        const userId = ctx.session.user.id;
+
         const getNotification = await ctx.db
           .select()
           .from(notificationsTable)
-          .where(eq(notificationsTable.userId, input.id));
+          .where(eq(notificationsTable.userId, userId));
 
         return getNotification;
       } catch (error) {
@@ -541,7 +518,7 @@ export const userRouter = createTRPCRouter({
       }
     }),
 
-  messageRead: publicProcedure
+  messageRead: protectedProcedure
     .input(
       z.object({
         isRead: z.boolean(),
@@ -555,24 +532,21 @@ export const userRouter = createTRPCRouter({
           .set({
             isRead: input.isRead,
           })
-          .where(eq(notificationsTable.id, input.notificationId));
+          .where(and(eq(notificationsTable.id, input.notificationId), eq(notificationsTable.userId, ctx.session.user.id)));
       } catch (error) {
         throw new Error(error as string);
       }
     }),
 
-  getUserWithFriends: publicProcedure
-    .input(
-      z.object({
-        id: z.string().min(1),
-      }),
-    )
-    .query(async ({ ctx, input }) => {
+  getUserWithFriends: protectedProcedure
+    .query(async ({ ctx }) => {
       try {
+        const userId = ctx.session.user.id;
+
         const userWithFriends = await ctx.db
           .select()
           .from(followsTables)
-          .where(eq(followsTables.userId, input.id));
+          .where(eq(followsTables.userId, userId));
 
         if (!userWithFriends) {
           throw new Error("No friends found");
@@ -594,18 +568,15 @@ export const userRouter = createTRPCRouter({
       }
     }),
 
-  getUserDataWithTickets: publicProcedure
-    .input(
-      z.object({
-        id: z.string().min(1),
-      }),
-    )
-    .query(async ({ ctx, input }) => {
+  getUserDataWithTickets: protectedProcedure
+    .query(async ({ ctx }) => {
       try {
+        const userId = ctx.session.user.id;
+
         const userWithTickets = await ctx.db
           .select()
           .from(tickets)
-          .where(eq(tickets.userId, input.id));
+          .where(eq(tickets.userId, userId));
 
         if (!userWithTickets) {
           throw new Error("No tickets found");
@@ -616,7 +587,8 @@ export const userRouter = createTRPCRouter({
         throw new Error(error as string);
       }
     }),
-  getUniqueTicket: publicProcedure
+
+  getUniqueTicket: protectedProcedure
     .input(
       z.object({
         ticketId: z.string().min(1),
@@ -624,10 +596,12 @@ export const userRouter = createTRPCRouter({
     )
     .query(async ({ ctx, input }) => {
       try {
+        const userId = ctx.session.user.id;
+
         const ticketData = await ctx.db
           .select()
           .from(tickets)
-          .where(eq(tickets.id, input.ticketId));
+          .where(and(eq(tickets.id, input.ticketId), eq(tickets.userId, userId)));
 
         if (!ticketData) throw new Error("Ticket does not exist");
 
@@ -638,7 +612,8 @@ export const userRouter = createTRPCRouter({
         );
       }
     }),
-  deleteUniqueTicket: publicProcedure
+
+  deleteUniqueTicket: protectedProcedure
     .input(
       z.object({
         ticketId: z.string().min(1),
@@ -646,9 +621,11 @@ export const userRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       try {
+        const userId = ctx.session.user.id;
+
         return await ctx.db
           .delete(tickets)
-          .where(eq(tickets.id, input.ticketId));
+          .where(and(eq(tickets.id, input.ticketId), eq(tickets.userId, userId)));
       } catch (error) {
         throw new Error(
           "There was a problem deleting ticket" + (error as Error).message,
@@ -683,10 +660,9 @@ export const userRouter = createTRPCRouter({
   //     }
   //   }),
 
-  updateUsersSocialMedia: publicProcedure
+  updateUsersSocialMedia: protectedProcedure
     .input(
       z.object({
-        email: z.string().min(1),
         socialMedia: z.array(
           z.object({
             label: z.string(),
@@ -697,8 +673,10 @@ export const userRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       try {
+        const ctxEmail = ctx.session.user.email;
+
         const currentUserWithSocialMedia = await ctx.db.query.users.findFirst({
-          where: eq(users.email, input.email),
+          where: eq(users.email, ctxEmail!),
           columns: {
             password: false,
           },
@@ -748,10 +726,9 @@ export const userRouter = createTRPCRouter({
       }
     }),
 
-  updateUsersGamerTags: publicProcedure
+  updateUsersGamerTags: protectedProcedure
     .input(
       z.object({
-        email: z.string().min(1),
         gamerTags: z.array(
           z.object({
             label: z.string(),
@@ -762,8 +739,10 @@ export const userRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       try {
+        const ctxEmail = ctx.session.user.email;
+
         const currentUserWithGamerTags = await ctx.db.query.users.findFirst({
-          where: eq(users.email, input.email),
+          where: eq(users.email, ctxEmail!),
           columns: {
             password: false,
           },
@@ -813,19 +792,20 @@ export const userRouter = createTRPCRouter({
       }
     }),
 
-  updateUsersUsername: publicProcedure
+  updateUsersUsername: protectedProcedure
     .input(
       z.object({
-        userId: z.string().min(1),
         newUserName: z.string().min(1),
       }),
     )
     .mutation(async ({ ctx, input }) => {
       try {
+        const userId = ctx.session.user.id;
+
         const doesUserExist = await ctx.db
           .select()
           .from(users)
-          .where(eq(users.id, input.userId));
+          .where(eq(users.id, userId));
 
         if (!doesUserExist) throw new Error("User does not exist");
 
@@ -835,32 +815,33 @@ export const userRouter = createTRPCRouter({
             username: input.newUserName,
             credits: sql`${users.credits} - 5`,
           })
-          .where(eq(users.id, input.userId));
+          .where(eq(users.id, userId));
       } catch (error) {
         throw new Error(error as string);
       }
     }),
 
-  updateUsersEmail: publicProcedure
+  updateUsersEmail: protectedProcedure
     .input(
       z.object({
-        userId: z.string().min(1),
         newEmail: z.string().min(1),
       }),
     )
     .mutation(async ({ ctx, input }) => {
       try {
+        const userId = ctx.session.user.id;
+
         const doesUserExist = await ctx.db
           .select()
           .from(users)
-          .where(eq(users.id, input.userId));
+          .where(eq(users.id, userId));
 
         if (!doesUserExist) throw new Error("User does not exist");
 
         return await ctx.db
           .update(users)
           .set({ username: input.newEmail })
-          .where(eq(users.id, input.userId));
+          .where(eq(users.id, userId));
       } catch (error) {
         throw new Error(error as string);
       }
@@ -890,7 +871,9 @@ export const userRouter = createTRPCRouter({
 
         const friendRemoved = ctx.db
           .delete(followsTables)
-          .where(eq(followsTables.targetUser, userExist[0].id));
+          .where(
+            eq(followsTables.targetUser, userExist[0].id)
+          );
 
         return friendRemoved;
       } catch (error) {

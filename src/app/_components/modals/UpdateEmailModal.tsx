@@ -136,7 +136,6 @@ export default function SendTeamInvite({
                         });
                       } else {
                         updateUsername.mutate({
-                          userId: session.data?.user.id!,
                           newEmail: newEmail,
                         });
                       }
