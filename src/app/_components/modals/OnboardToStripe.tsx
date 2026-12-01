@@ -20,13 +20,11 @@ import Link from "next/link";
 interface CreateNewTicketTypes {
   open: boolean;
   onOpenChange: () => void;
-  userId: string;
 }
 
 export default function OnboardToStripe({
   open,
   onOpenChange,
-  userId,
 }: CreateNewTicketTypes) {
   const { onClose } = useDisclosure();
   const session = useSession();
@@ -34,8 +32,6 @@ export default function OnboardToStripe({
   const [size] = useState<string>("md");
   const [zipCodeValue, setZipCodeValue] = useState("");
   const [stateValue, setStateValue] = useState("");
-
-  // const utils = api.useUtils();
 
   const sessionUser = session.data?.user;
 

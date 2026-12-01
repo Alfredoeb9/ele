@@ -567,7 +567,6 @@ export default function Header() {
         </div>
       </nav>
       <ToastContainer containerId={"header-toast"} />
-      {/* {error && <ErrorComponent message="There was problem retrieving your credits, please refresh and try agian. If this problem presist please reach out to customer service"/>} */}
       {modalPath === "add_cash" && isOpen && sessionUser && (
         <AddCashModal
           open={isOpen}
@@ -581,7 +580,6 @@ export default function Header() {
         <OnboardToStripe
           open={isOpen}
           onOpenChange={onOpenChange}
-          userId={sessionUser?.id}
         />
       )}
     </header>
