@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { desc, gte, eq, and } from "drizzle-orm";
+import { desc, gte, eq, and, sql } from "drizzle-orm";
 import { createTRPCRouter, publicProcedure } from "../trpc";
 import { gameCategory, moneyMatch, tournaments, nonCashMatch } from "@/server/db/schema";
 import { TRPCError } from "@trpc/server";
@@ -25,20 +25,22 @@ export const gameCategoryRouter = createTRPCRouter({
   getSingleGame: publicProcedure
     .input(
       z.object({
-        gameName: z.string().min(1)
-          .transform((val) => decodeURIComponent(val))
-          .transform((val) => val
-            .split(' ')
-            .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-            .join(' ')
-          ),
+        gameName: z.string().trim().min(1)
+          .transform((value) => value.replaceAll("-", " ")),
       }),
     )
     .query(async ({ ctx, input }) => {
         try {
-          const gameData = await ctx.db.select().from(gameCategory).where(eq(gameCategory.game, input.gameName))
 
-          if (gameData.length === 0 || !gameData[0]) {
+          const [game] = await ctx.db
+            .select()
+            .from(gameCategory)
+            .where(
+              sql`lower(${gameCategory.game}) = ${input.gameName.toLowerCase()}`,
+            )
+            .limit(1);
+
+          if (!game) {
             throw new TRPCError({
               code: "NOT_FOUND",
               message: "Please select a supported game",
@@ -48,26 +50,34 @@ export const gameCategoryRouter = createTRPCRouter({
           const currentDateTime = new Date().toISOString().slice(0, 16)
           const [tournamentsData, moneyMatchesData, nonCashMatchesData] = await Promise.all([
             ctx.db.select().from(tournaments)
-              .where(and(gte(tournaments.start_time, currentDateTime), eq(tournaments.game, input.gameName))),
+              .where(and(gte(tournaments.start_time, currentDateTime), eq(tournaments.game, game.game))),
             ctx.db.select().from(moneyMatch)
-              .where(and(gte(moneyMatch.startTime, currentDateTime), eq(moneyMatch.gameTitle, input.gameName)))
+              .where(and(gte(moneyMatch.startTime, currentDateTime), eq(moneyMatch.gameTitle, game.game)))
               .orderBy(desc(moneyMatch.createdAt)),
             ctx.db.select().from(nonCashMatch)
-              .where(and(gte(nonCashMatch.startTime, currentDateTime), eq(nonCashMatch.gameTitle, input.gameName)))
+              .where(and(gte(nonCashMatch.startTime, currentDateTime), eq(nonCashMatch.gameTitle, game.game)))
               .orderBy(desc(nonCashMatch.createdAt)),
           ]);
 
           return {
-            game: gameData[0],                   
+            game: game,                   
             tournaments: tournamentsData,  
             moneyMatches: moneyMatchesData,
             nonCashMatches: nonCashMatchesData,
           };
         } catch (error) {
-          console.log('error', error)
-          throw new Error(error as string);
+          if (error instanceof TRPCError) {
+            throw error;
+          }
+
+          console.error("Failed to fetch game", error);
+
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Failed to fetch game",
+            cause: error,
+          });
         }
-      
     }),
 
     getGameWithMatches: publicProcedure

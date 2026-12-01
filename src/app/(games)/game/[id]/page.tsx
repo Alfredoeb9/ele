@@ -47,7 +47,12 @@ export default function Game() {
 
   const gameData = api.games.getSingleGame.useQuery(
     { gameName: gameFromPath },
-    { enabled: gameFromPath?.length > 0 },
+    { 
+      enabled: gameFromPath.length > 0,
+      retry: (failureCount, error) =>
+        error.data?.code === "INTERNAL_SERVER_ERROR" &&
+        failureCount < 2, 
+    },
   );
 
   useEffect(() => {
