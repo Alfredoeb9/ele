@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
-import { createTRPCRouter, protectedProcedure, publicProcedure } from "../trpc";
+import { createTRPCRouter, protectedProcedure } from "../trpc";
 import {
   notificationsTable,
   teamMembersTable,
@@ -8,6 +8,7 @@ import {
   teams,
   users,
 } from "@/server/db/schema";
+import { TRPCError } from "@trpc/server";
 
 export const teamRouter = createTRPCRouter({
   getSingleTeam: protectedProcedure
@@ -24,17 +25,20 @@ export const teamRouter = createTRPCRouter({
       });
 
       if (!team) {
-        throw new Error("Team not found");
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Team not found",
+        });
       }
 
       // Get members separately
       const members = await ctx.db.query.teamMembersTable.findMany({
-        where: eq(teamMembersTable.teamId, userId),
+        where: eq(teamMembersTable.teamId, input.teamId),
       });
 
       // Get record separately
       const record = await ctx.db.query.teamRecordTable.findFirst({
-        where: eq(teamRecordTable.teamId, userId),
+        where: eq(teamRecordTable.teamId, input.teamId),
       });
 
       return {
@@ -71,8 +75,6 @@ export const teamRouter = createTRPCRouter({
     .input(
       z.object({
         inviteeUserName: z.string().min(1),
-        invitedBy: z.string().min(1),
-        invitedByUserName: z.string().min(1),
         teamName: z.string().min(1),
         teamId: z.string().min(1),
         game: z.string().min(1),
@@ -99,11 +101,11 @@ export const teamRouter = createTRPCRouter({
 
         const sentTeamInvite = await ctx.db.insert(notificationsTable).values({
           userId: isUserActive[0].id, // target
-          from: input.invitedBy,
+          from: ctx.session.user.id,
           isRead: false,
           type: "team-invite",
           id: crypto.randomUUID(),
-          userName: input.invitedByUserName,
+          userName: ctx.session.user.username,
           metaData: {
             teamName: input.teamName,
             game: input.game,

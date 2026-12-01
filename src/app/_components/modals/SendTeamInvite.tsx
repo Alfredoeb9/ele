@@ -9,7 +9,6 @@ import {
 import { useState } from "react";
 import { api } from "@/trpc/react";
 import { ToastContainer, toast } from "react-toastify";
-import { useSession } from "next-auth/react";
 
 interface SendTeamInvite {
   open: boolean;
@@ -31,11 +30,6 @@ export default function SendTeamInvite({
   const [userName, setUserName] = useState<string>("");
 
   const utils = api.useUtils();
-
-  const session = useSession();
-
-  const id = session.data?.user.id;
-  const senderUser = session.data?.user.username;
 
   const sendRequest = api.team.sendTeamInvite.useMutation({
     onSuccess: async () => {
@@ -128,9 +122,7 @@ export default function SendTeamInvite({
 
                       sendRequest.mutate({
                         inviteeUserName: userName,
-                        invitedBy: id!,
                         teamName: teamName,
-                        invitedByUserName: senderUser!,
                         game: game,
                         teamId: teamId,
                       });

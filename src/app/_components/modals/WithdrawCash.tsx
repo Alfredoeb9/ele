@@ -109,11 +109,12 @@ export default function WithDrawCash({
       return;
     }
 
+    const withdrawalId = crypto.randomUUID();
+
     // Proceed with withdrawal
     withdrawMutation.mutate({
-      stripeId,
-      amount: withdrawAmount,
-      currentBalance: balanceInCorrectUnit,
+      amountCents: Math.round(withdrawAmount * 100),
+      withdrawalId: withdrawalId,
     });
   };
 

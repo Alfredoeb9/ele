@@ -103,8 +103,7 @@ export function StripePaymentForm({
         // if (stripeId) {
           // call the mutation to update stripe balance
         await updateBalance.mutateAsync({
-          stripeId: stripeId,
-          paymentIntent: paymentIntent.amount,
+          paymentIntentId: paymentIntent.id,
         });
         console.log("Balance updated successfully");
         // }
