@@ -113,9 +113,6 @@ export default function UniqueTickets() {
           ticketId={ticketFromUrl}
           ticketText={data?.body || ""}
           selectedCategory={data?.category || ""}
-          sessionEmail={session.data?.user.email || ""}
-          sessionId={session.data?.user.id || ""}
-          editrUser={data?.createdById}
         />
       )}
 
