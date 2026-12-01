@@ -7,9 +7,6 @@ export const ticketRouter = createTRPCRouter({
     createNewTicket: protectedProcedure
     .input(
       z.object({
-        userId: z.string().min(1),
-        userEmail: z.string().min(1),
-        userName: z.string().min(1),
         text: z.string().min(1),
         cat: z.string().min(1),
       }),
@@ -20,9 +17,9 @@ export const ticketRouter = createTRPCRouter({
         const newTicket = await ctx.db.insert(tickets).values({
           id: ticketId,
           body: input.text,
-          userId: input.userId,
-          userEmail: input.userEmail,
-          createdById: input.userName,
+          userId: ctx.session?.user.id,
+          userEmail: ctx.session?.user.email!,
+          createdById: ctx.session?.user.username,
           category: input.cat,
           status: "Open",
         });
@@ -37,9 +34,6 @@ export const ticketRouter = createTRPCRouter({
     .input(
       z.object({
         ticketId: z.string().min(1),
-        userId: z.string().min(1),
-        userEmail: z.string().min(1),
-        userName: z.string().min(1),
         text: z.string().min(1),
         cat: z.string().min(1),
       }),
@@ -47,7 +41,7 @@ export const ticketRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
         const ticket = await ctx.db.update(tickets)
                                 .set({ body: input.text })
-                                .where(and(eq(tickets.userId, input.userId), 
+                                .where(and(eq(tickets.userId, ctx.session?.user.id), 
                                             eq(tickets.id, input.ticketId))).returning();
         
         return ticket;

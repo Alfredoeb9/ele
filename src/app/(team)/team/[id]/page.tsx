@@ -67,7 +67,7 @@ export default function Team() {
   });
   
   const getTeamData = api.team.getSingleTeam.useQuery(
-    { id: teamIdFromPath },
+    { teamId: teamIdFromPath },
     { enabled: teamIdFromPath.length > 0 },
   );
 
@@ -303,7 +303,6 @@ export default function Team() {
                 {state.isUserMember && (
                   <CustomLeaveTeamButton
                     teamName={team?.team_name!}
-                    userEmail={session.data?.user.email!}
                     teamId={team?.id!}
                   />
                 )}
@@ -436,14 +435,12 @@ function CustomButton({ teamName, game, teamId }: CustomButtonTypes) {
 
 interface CustomeLeaveTeamButtonTypes {
   teamName: string;
-  userEmail: string;
   teamId: string;
 }
 
 function CustomLeaveTeamButton({
   teamName,
   teamId,
-  userEmail,
 }: CustomeLeaveTeamButtonTypes) {
   const { isOpen, onOpen, onOpenChange } = useDisclosure();
 
@@ -462,7 +459,6 @@ function CustomLeaveTeamButton({
         open={isOpen}
         onOpenChange={onOpenChange}
         teamName={teamName}
-        userEmail={userEmail}
         teamId={teamId}
       />
     </>

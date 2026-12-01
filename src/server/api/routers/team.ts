@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
-import { createTRPCRouter, publicProcedure } from "../trpc";
+import { createTRPCRouter, protectedProcedure, publicProcedure } from "../trpc";
 import {
   notificationsTable,
   teamMembersTable,
@@ -10,16 +10,17 @@ import {
 } from "@/server/db/schema";
 
 export const teamRouter = createTRPCRouter({
-  getSingleTeam: publicProcedure
+  getSingleTeam: protectedProcedure
     .input(
       z.object({
-        id: z.string().min(1),
+        teamId: z.string().min(1),
       }),
     )
     .query(async ({ ctx, input }) => {
+      const userId = ctx.session.user.id;
       // Get the team
       const team = await ctx.db.query.teams.findFirst({
-        where: eq(teams.id, input.id),
+        where: eq(teams.id, input.teamId),
       });
 
       if (!team) {
@@ -28,12 +29,12 @@ export const teamRouter = createTRPCRouter({
 
       // Get members separately
       const members = await ctx.db.query.teamMembersTable.findMany({
-        where: eq(teamMembersTable.teamId, input.id),
+        where: eq(teamMembersTable.teamId, userId),
       });
 
       // Get record separately
       const record = await ctx.db.query.teamRecordTable.findFirst({
-        where: eq(teamRecordTable.teamId, input.id),
+        where: eq(teamRecordTable.teamId, userId),
       });
 
       return {
@@ -43,10 +44,9 @@ export const teamRouter = createTRPCRouter({
       };
     }),
 
-  leaveTeam: publicProcedure
+  leaveTeam: protectedProcedure
     .input(
       z.object({
-        userEmail: z.string().min(1),
         teamId: z.string().min(1),
       }),
     )
@@ -57,7 +57,7 @@ export const teamRouter = createTRPCRouter({
           .where(
             and(
               eq(teamMembersTable.teamId, input.teamId),
-              eq(teamMembersTable.userId, input.userEmail),
+              eq(teamMembersTable.userId, ctx.session?.user.email!),
             ),
           );
 
@@ -67,7 +67,7 @@ export const teamRouter = createTRPCRouter({
       }
     }),
 
-  sendTeamInvite: publicProcedure
+  sendTeamInvite: protectedProcedure
     .input(
       z.object({
         inviteeUserName: z.string().min(1),
@@ -117,7 +117,7 @@ export const teamRouter = createTRPCRouter({
       }
     }),
 
-  disbandTeam: publicProcedure
+  disbandTeam: protectedProcedure
     .input(
       z.object({
         teamId: z.string().min(1),

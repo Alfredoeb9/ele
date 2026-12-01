@@ -11,12 +11,11 @@ import { useState } from "react";
 import { api } from "@/trpc/react";
 import { ToastContainer, toast } from "react-toastify";
 
-interface SendFriendProps {
+interface LeaveTeamProps {
   open: boolean;
   onOpenChange: () => void;
   handleModalPath?: (path: string) => void;
   teamName: string;
-  userEmail: string;
   teamId: string;
 }
 
@@ -25,9 +24,8 @@ export default function LeaveTeamModal({
   onOpenChange,
   handleModalPath,
   teamName,
-  userEmail,
   teamId,
-}: SendFriendProps) {
+}: LeaveTeamProps) {
   const { onClose } = useDisclosure();
   const [size] = useState<string>("md");
   const [userName, setUserName] = useState<string>("");
@@ -102,7 +100,6 @@ export default function LeaveTeamModal({
                   disabled={leaveTeam.isPending}
                   onPress={() =>
                     leaveTeam.mutate({
-                      userEmail: userEmail,
                       teamId: teamId,
                     })
                   }

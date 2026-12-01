@@ -2,6 +2,7 @@ import { z } from "zod";
 import { desc, gte, eq, and } from "drizzle-orm";
 import { createTRPCRouter, publicProcedure } from "../trpc";
 import { gameCategory, moneyMatch, tournaments, nonCashMatch } from "@/server/db/schema";
+import { TRPCError } from "@trpc/server";
 
 export const gameCategoryRouter = createTRPCRouter({
   getAllGames: publicProcedure.query(async ({ ctx }) => {
@@ -37,8 +38,11 @@ export const gameCategoryRouter = createTRPCRouter({
         try {
           const gameData = await ctx.db.select().from(gameCategory).where(eq(gameCategory.game, input.gameName))
 
-          if (!gameData) {
-            throw new Error("Please select a game we support");
+          if (gameData.length === 0 || !gameData[0]) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Please select a supported game",
+            });
           }
 
           const currentDateTime = new Date().toISOString().slice(0, 16)

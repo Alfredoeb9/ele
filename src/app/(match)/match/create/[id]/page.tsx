@@ -43,18 +43,23 @@ export default function CreateMatch() {
 
   const utils = api.useUtils();
 
-  if (teamCatNext === "trios" || teamIdNext === undefined) {
-    toast("Seems to be an error please try again", {
-      position: "bottom-right",
-      autoClose: 2800,
-      closeOnClick: true,
-      draggable: false,
-      type: "error",
-      toastId: 80,
-    });
+  const invalidRoute =
+    !teamIdNext ||
+    !teamCatNext ||
+    teamCatNext === "trios";
 
-    router.push(`/team/${teamIdNext}`);
-  }
+  // if (teamCatNext === "trios" || teamIdNext === undefined) {
+  //   toast("Seems to be an error please try again", {
+  //     position: "bottom-right",
+  //     autoClose: 2800,
+  //     closeOnClick: true,
+  //     draggable: false,
+  //     type: "error",
+  //     toastId: 80,
+  //   });
+
+  //   router.push(`/team/${teamIdNext}`);
+  // }
 
   const getSingleGame = api.games.getSingleGame.useQuery(
     { gameName: selectedGames },
@@ -168,6 +173,16 @@ export default function CreateMatch() {
   //   }
   // }, [selectedGames, gameRules, gameData, pathname, teamCatNext]);
   useEffect(() => {
+    if (invalidRoute) {
+      toast.error("Invalid team information. Please try again.", {
+        toastId: "invalid-create-match",
+      });
+
+      router.replace(teamIdNext ? `/team/${teamIdNext}` : "/team-settings");
+    }
+  }, [invalidRoute, router, teamIdNext]);
+
+  useEffect(() => {
     if (!gameData || !teamCatNext) return;
 
     const rulesByGame = Rules[0] as Record<string, GameRules | undefined>;
@@ -189,7 +204,7 @@ export default function CreateMatch() {
 
   if (!gameData) return null;
 
-  if (teamIdNext!.length <= 0 || teamCatNext!.length <= 0) return null;
+  if (invalidRoute) return null;
 
   return (
     <div className="m-auto flex min-h-full w-96 flex-1 flex-col justify-center px-6 py-12 dark:bg-slate-800 lg:px-8">
@@ -353,7 +368,6 @@ export default function CreateMatch() {
               rules: confirmedGameRules,
               teamCategory: teamCatNext!,
               teamName: teamName!,
-              createdBy: session?.data?.user.username!,
               teamSize: String(teamSize),
               matchEntry: Number(matchEntry),
               startTime: startTime,

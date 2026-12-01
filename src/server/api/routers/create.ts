@@ -14,21 +14,22 @@ export const createRouter = createTRPCRouter({
       z.object({
         gameId: z.string().min(1),
         teamName: z.string().min(1),
-        email: z.string().min(1),
         gameText: z.string().min(1),
-        userName: z.string().min(1),
-        userId: z.string().min(1),
         teamCategory: z.string().min(1),
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const userId = ctx.session?.user.id;
+      const userEmail = ctx.session?.user.email!;
+      const userName = ctx.session?.user.username;
+
       await ctx.db.transaction(async (tx) => {
         const teamRandomId = crypto.randomUUID();
 
         // create the team
         await tx.insert(teams).values({
           teamCategory: input.teamCategory,
-          userId: input.userId,
+          userId: userId,
           gameId: input.gameId,
           gameTitle: input.gameText,
           team_name: input.teamName,
@@ -39,11 +40,11 @@ export const createRouter = createTRPCRouter({
         // this allows me to get multiple teams user is part of
         await tx.insert(teamMembersTable).values({
           teamId: teamRandomId,
-          userId: input.email,
+          userId: userEmail,
           game: input.gameText,
           teamName: input.teamName,
           role: "owner",
-          userName: input.userName,
+          userName: userName,
         });
 
         await tx.insert(teamRecordTable).values({
@@ -65,7 +66,6 @@ export const createRouter = createTRPCRouter({
         matchEntry: z.number().min(1),
         startTime: z.string().min(1),
         rules: z.array(z.any()),
-        createdBy: z.string().min(1),
         platforms: z.array(z.string()),
       }),
     )

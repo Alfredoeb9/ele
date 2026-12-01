@@ -21,17 +21,7 @@ export const matchRouter = createTRPCRouter({
   create: protectedProcedure
     .input(
       z.object({
-        id: z.string().min(1),
         name: z.string().min(1),
-        game: z.string().min(1),
-        tournament_type: z.string().min(1),
-        platforms: z.string().min(1),
-        entry: z.string().min(1),
-        team_size: z.string().min(1),
-        max_teams: z.number().min(1),
-        enrolled: z.number().min(1),
-        start_time: z.string().min(1),
-        rules: z.string().min(1),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -167,7 +157,6 @@ export const matchRouter = createTRPCRouter({
   getLatestUsersMatches: publicProcedure
     .input(
       z.object({
-        userId: z.string().min(1),
         tournamentId: z.any(),
       }),
     )
@@ -188,7 +177,7 @@ export const matchRouter = createTRPCRouter({
     return "you can now see this secret message!";
   }),
 
-  enrollTeamToMoneyMatch: publicProcedure
+  enrollTeamToMoneyMatch: protectedProcedure
     .input(
       z.object({
         matchId: z.string().min(1),
@@ -223,7 +212,7 @@ export const matchRouter = createTRPCRouter({
       }
     }),
 
-  enrollTeamToTournament: publicProcedure
+  enrollTeamToTournament: protectedProcedure
     .input(
       z.object({
         tournamentId: z.string(),
