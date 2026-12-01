@@ -278,280 +278,292 @@ export default function Header() {
           )}
         </nav>
         <div>
-          {session.status !== "authenticated" ? (
+
+          {session.status === "loading" ? (
+            <div
+              role="status"
+              aria-label="Loading account"
+              className="h-10 w-10 animate-pulse rounded-full bg-neutral-400"
+            />
+          ) : session.status === "unauthenticated" ? (
             <div className="flex flex-row gap-1">
-              <Link
-                href={`/sign-in`}
-                className="inline-flex h-10 items-center justify-center rounded-md bg-blue-500 px-4 text-sm font-medium text-zinc-50 shadow transition-colors hover:bg-zinc-900/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-950 disabled:pointer-events-none disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-50/90 dark:focus-visible:ring-zinc-300"
-              >
-                Sign in
-              </Link>
-              <Link
-                href={`/sign-up`}
-                className="inline-flex h-10 items-center justify-center rounded-md bg-zinc-900 px-4 text-sm font-medium text-zinc-50 shadow transition-colors hover:bg-zinc-900/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-950 disabled:pointer-events-none disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-50/90 dark:focus-visible:ring-zinc-300"
-              >
-                Sign up
-              </Link>
+              <div className="flex flex-row gap-1">
+                <Link
+                  href={`/sign-in`}
+                  className="inline-flex h-10 items-center justify-center rounded-md bg-blue-500 px-4 text-sm font-medium text-zinc-50 shadow transition-colors hover:bg-zinc-900/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-950 disabled:pointer-events-none disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-50/90 dark:focus-visible:ring-zinc-300"
+                >
+                  Sign in
+                </Link>
+                <Link
+                  href={`/sign-up`}
+                  className="inline-flex h-10 items-center justify-center rounded-md bg-zinc-900 px-4 text-sm font-medium text-zinc-50 shadow transition-colors hover:bg-zinc-900/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-950 disabled:pointer-events-none disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-50/90 dark:focus-visible:ring-zinc-300"
+                >
+                  Sign up
+                </Link>
+              </div>
             </div>
           ) : (
             <div className="flex gap-2">
-              <div>
-                {sub?.id === null ||
-                  (sub?.id === "" && (
-                    <Link
-                      href={"/subscription"}
-                      className="mr-2 hidden rounded-xl bg-cyan-500 px-2 py-2 font-semibold text-white sm:inline-flex"
+              <div className="flex gap-2">
+                <div>
+                  {sub?.id === null ||
+                    (sub?.id === "" && (
+                      <Link
+                        href={"/subscription"}
+                        className="mr-2 hidden rounded-xl bg-cyan-500 px-2 py-2 font-semibold text-white sm:inline-flex"
+                      >
+                        Upgrade
+                      </Link>
+                    ))}
+
+                  <Dropdown placement="bottom-end">
+                    <DropdownTrigger>
+                      <Button variant="bordered">
+                        <FaBell />
+                        {notificationCount}
+                      </Button>
+                    </DropdownTrigger>
+                    <DropdownMenu
+                      aria-label="Notification Actions"
+                      closeOnSelect={false}
                     >
-                      Upgrade
-                    </Link>
-                  ))}
+                      {(usersNotifications?.data as TypedNotification[])?.map(
+                        (notification) => {
+                          // Type-safe access to metaData
+                          const metaData = notification.metaData as TeamInviteMetaData;
+
+                          return (
+                          <DropdownItem
+                            key={notification?.id + notification?.userName}
+                            textValue="notifications"
+                          >
+                            {!notification.isRead && (
+                              <span className="absolute -left-1 inline-block h-[10px] w-[10px] rounded-full bg-blue-500"></span>
+                            )}
+
+                            <div
+                              onClick={() => {
+                                if (notification.isRead) return null;
+
+                                messageRead.mutate({
+                                  isRead: true,
+                                  notificationId: notification.id,
+                                });
+                              }}
+                            >
+                              {notification.type === "invite" && (
+                                <>
+                                  {notification.userName} wants to be your friend
+                                </>
+                              )}
+                              {notification.type === "team-invite" && (
+                                <>
+                                  {notification.userName} wants you to join team{" "}
+                                  {metaData?.teamName}
+                                </>
+                              )}
+
+                              <div className="flex justify-end gap-2">
+                                <Button
+                                  variant="solid"
+                                  size="sm"
+                                  color="success"
+                                  disabled={
+                                    acceptRequest.isPending ||
+                                    declineFriendRequest.isPending
+                                  }
+                                  onPress={() => {
+                                    handleAcceptRequest(notification);
+                                  }}
+                                >
+                                  Accept
+                                </Button>
+                                <Button
+                                  variant="solid"
+                                  size="sm"
+                                  color="danger"
+                                  disabled={
+                                    acceptRequest.isPending ||
+                                    declineFriendRequest.isPending
+                                  }
+                                  onPress={() => {
+                                    handleDeclineRequest(notification);
+                                  }}
+                                >
+                                  Decline
+                                </Button>
+                              </div>
+                            </div>
+                          </DropdownItem>
+                        )}
+                      )}
+
+                      
+                    </DropdownMenu>
+                  </Dropdown>
+                </div>
 
                 <Dropdown placement="bottom-end">
                   <DropdownTrigger>
-                    <Button variant="bordered">
-                      <FaBell />
-                      {notificationCount}
-                    </Button>
+                    <Avatar
+                      isBordered
+                      as="button"
+                      className="text-elg-white transition-transform"
+                      classNames={{
+                        base: "bg-elg-red",
+                        // img: "bg-elg-white",
+                        icon: "text-elg-white",
+                      }}
+                      // color="success"
+                      name={sessionUser?.firstName + " " + sessionUser?.lastName}
+                      size="sm"
+                    />
                   </DropdownTrigger>
                   <DropdownMenu
-                    aria-label="Notification Actions"
-                    closeOnSelect={false}
+                    aria-label="Profile Actions"
+                    disabledKeys={[
+                      "profile",
+                      "credits",
+                      "cash_balance",
+                      "stats",
+                      "help_and_feedback",
+                    ]}
                   >
-                    {(usersNotifications?.data as TypedNotification[])?.map(
-                      (notification) => {
-                        // Type-safe access to metaData
-                        const metaData = notification.metaData as TeamInviteMetaData;
+                    <DropdownItem
+                      key="profile"
+                      textValue={sessionUser?.email! || "example@gmail.com"}
+                      className="h-14 gap-2"
+                    >
+                      <p className="font-semibold">Signed in as</p>
+                      <p className="font-semibold">{sessionUser?.email}</p>
+                    </DropdownItem>
+                    <DropdownItem
+                      key="credits"
+                      textValue={
+                        userData !== undefined &&
+                        currentUser?.isSuccess &&
+                        (userData as any).credits
+                      }
+                    >
+                      <span className="font-black">Credits: </span>{" "}
+                      <span className="font-semibold">
+                        {userData == undefined || currentUser.isError
+                          ? "Err"
+                          : userData?.credits}
+                      </span>
+                    </DropdownItem>
+                    <DropdownItem
+                      key="cash_balance"
+                      textValue={"$" + balance || "0"}
+                      className="h-14 gap-2"
+                    >
+                      <p className="font-semibold">Cash Balance:</p>
+                      <p className="font-semibold">{"$" + balance}</p>
+                    </DropdownItem>
+                    <DropdownItem
+                      key="settings"
+                      textValue="my settings"
+                      href="/account-manage"
+                    >
+                      My Settings
+                    </DropdownItem>
 
-                        return (
-                        <DropdownItem
-                          key={notification?.id + notification?.userName}
-                          textValue="notifications"
-                        >
-                          {!notification.isRead && (
-                            <span className="absolute -left-1 inline-block h-[10px] w-[10px] rounded-full bg-blue-500"></span>
-                          )}
+                    <DropdownItem
+                      key="team_settings"
+                      textValue="team-settings"
+                      href="/team-settings"
+                    >
+                      Team Settings
+                    </DropdownItem>
+                    <DropdownItem
+                      key="chat_feature"
+                      textValue="chat-feature"
+                      href="/chat-feature"
+                    >
+                      Chat Feature
+                    </DropdownItem>
+                    <DropdownItem
+                      key="leaderboards"
+                      textValue="leaderboards"
+                      href="/leaderboards"
+                    >
+                      Leaderboards
+                    </DropdownItem>
+                    <DropdownItem
+                      key="friends"
+                      textValue="friends"
+                      href="/friends"
+                    >
+                      Friends
+                    </DropdownItem>
+                    <DropdownItem
+                      key="add_cash"
+                      textValue="pricing"
+                      onPress={handleAddCash}
+                    >
+                      Add Cash
+                    </DropdownItem>
 
-                          <div
-                            onClick={() => {
-                              if (notification.isRead) return null;
+                    {/* <DropdownItem
+                      key="add_cash"
+                      textValue="pricing"
+                      // href={`${process.env.STRIPE_BASE_API}/v1/accounts`}
+                      // onPress={() =>
+                      //   withdrawCash.mutate({
+                      //     userId: sessionUser?.id!,
+                      //     userName: sessionUser?.username!,
+                      //     stripeId: "jkljlj",
+                      //   })
+                      // }
+                    >
+                      Withdraw Cash
+                    </DropdownItem> */}
+                    <DropdownItem
+                      key="buy_credits"
+                      textValue="pricing"
+                      href="/pricing"
+                    >
+                      Buy Credits
+                    </DropdownItem>
+                    <DropdownItem
+                      key="upgrade"
+                      textValue="upgrade"
+                      className="mt-1 bg-cyan-500 text-white transition-all"
+                      href="/subscription"
+                    >
+                      Upgrade
+                    </DropdownItem>
+                    <DropdownItem
+                      key="help_and_feedback"
+                      textValue="help_&_feedback"
+                    >
+                      Help & Feedback
+                    </DropdownItem>
 
-                              messageRead.mutate({
-                                isRead: true,
-                                notificationId: notification.id,
-                              });
-                            }}
-                          >
-                            {notification.type === "invite" && (
-                              <>
-                                {notification.userName} wants to be your friend
-                              </>
-                            )}
-                            {notification.type === "team-invite" && (
-                              <>
-                                {notification.userName} wants you to join team{" "}
-                                {metaData?.teamName}
-                              </>
-                            )}
-
-                            <div className="flex justify-end gap-2">
-                              <Button
-                                variant="solid"
-                                size="sm"
-                                color="success"
-                                disabled={
-                                  acceptRequest.isPending ||
-                                  declineFriendRequest.isPending
-                                }
-                                onPress={() => {
-                                  handleAcceptRequest(notification);
-                                }}
-                              >
-                                Accept
-                              </Button>
-                              <Button
-                                variant="solid"
-                                size="sm"
-                                color="danger"
-                                disabled={
-                                  acceptRequest.isPending ||
-                                  declineFriendRequest.isPending
-                                }
-                                onPress={() => {
-                                  handleDeclineRequest(notification);
-                                }}
-                              >
-                                Decline
-                              </Button>
-                            </div>
-                          </div>
-                        </DropdownItem>
-                      )}
-                    )}
-
-                    
+                    <DropdownItem
+                      key="tickets"
+                      textValue="tickets"
+                      href="/tickets"
+                    >
+                      Tickets
+                    </DropdownItem>
+                    <DropdownItem
+                      key="logout"
+                      color="danger"
+                      textValue="log_out"
+                      onPress={async () => {
+                        await signOut();
+                        router.push("/");
+                      }}
+                    >
+                      Log Out
+                    </DropdownItem>
                   </DropdownMenu>
                 </Dropdown>
               </div>
-
-              <Dropdown placement="bottom-end">
-                <DropdownTrigger>
-                  <Avatar
-                    isBordered
-                    as="button"
-                    className="text-elg-white transition-transform"
-                    classNames={{
-                      base: "bg-elg-red",
-                      // img: "bg-elg-white",
-                      icon: "text-elg-white",
-                    }}
-                    // color="success"
-                    name={sessionUser?.firstName + " " + sessionUser?.lastName}
-                    size="sm"
-                  />
-                </DropdownTrigger>
-                <DropdownMenu
-                  aria-label="Profile Actions"
-                  disabledKeys={[
-                    "profile",
-                    "credits",
-                    "cash_balance",
-                    "stats",
-                    "help_and_feedback",
-                  ]}
-                >
-                  <DropdownItem
-                    key="profile"
-                    textValue={sessionUser?.email! || "example@gmail.com"}
-                    className="h-14 gap-2"
-                  >
-                    <p className="font-semibold">Signed in as</p>
-                    <p className="font-semibold">{sessionUser?.email}</p>
-                  </DropdownItem>
-                  <DropdownItem
-                    key="credits"
-                    textValue={
-                      userData !== undefined &&
-                      currentUser?.isSuccess &&
-                      (userData as any).credits
-                    }
-                  >
-                    <span className="font-black">Credits: </span>{" "}
-                    <span className="font-semibold">
-                      {userData == undefined || currentUser.isError
-                        ? "Err"
-                        : userData?.credits}
-                    </span>
-                  </DropdownItem>
-                  <DropdownItem
-                    key="cash_balance"
-                    textValue={"$" + balance || "0"}
-                    className="h-14 gap-2"
-                  >
-                    <p className="font-semibold">Cash Balance:</p>
-                    <p className="font-semibold">{"$" + balance}</p>
-                  </DropdownItem>
-                  <DropdownItem
-                    key="settings"
-                    textValue="my settings"
-                    href="/account-manage"
-                  >
-                    My Settings
-                  </DropdownItem>
-
-                  <DropdownItem
-                    key="team_settings"
-                    textValue="team-settings"
-                    href="/team-settings"
-                  >
-                    Team Settings
-                  </DropdownItem>
-                  <DropdownItem
-                    key="chat_feature"
-                    textValue="chat-feature"
-                    href="/chat-feature"
-                  >
-                    Chat Feature
-                  </DropdownItem>
-                  <DropdownItem
-                    key="leaderboards"
-                    textValue="leaderboards"
-                    href="/leaderboards"
-                  >
-                    Leaderboards
-                  </DropdownItem>
-                  <DropdownItem
-                    key="friends"
-                    textValue="friends"
-                    href="/friends"
-                  >
-                    Friends
-                  </DropdownItem>
-                  <DropdownItem
-                    key="add_cash"
-                    textValue="pricing"
-                    onPress={handleAddCash}
-                  >
-                    Add Cash
-                  </DropdownItem>
-
-                  {/* <DropdownItem
-                    key="add_cash"
-                    textValue="pricing"
-                    // href={`${process.env.STRIPE_BASE_API}/v1/accounts`}
-                    // onPress={() =>
-                    //   withdrawCash.mutate({
-                    //     userId: sessionUser?.id!,
-                    //     userName: sessionUser?.username!,
-                    //     stripeId: "jkljlj",
-                    //   })
-                    // }
-                  >
-                    Withdraw Cash
-                  </DropdownItem> */}
-                  <DropdownItem
-                    key="buy_credits"
-                    textValue="pricing"
-                    href="/pricing"
-                  >
-                    Buy Credits
-                  </DropdownItem>
-                  <DropdownItem
-                    key="upgrade"
-                    textValue="upgrade"
-                    className="mt-1 bg-cyan-500 text-white transition-all"
-                    href="/subscription"
-                  >
-                    Upgrade
-                  </DropdownItem>
-                  <DropdownItem
-                    key="help_and_feedback"
-                    textValue="help_&_feedback"
-                  >
-                    Help & Feedback
-                  </DropdownItem>
-
-                  <DropdownItem
-                    key="tickets"
-                    textValue="tickets"
-                    href="/tickets"
-                  >
-                    Tickets
-                  </DropdownItem>
-                  <DropdownItem
-                    key="logout"
-                    color="danger"
-                    textValue="log_out"
-                    onPress={async () => {
-                      await signOut();
-                      router.push("/");
-                    }}
-                  >
-                    Log Out
-                  </DropdownItem>
-                </DropdownMenu>
-              </Dropdown>
             </div>
           )}
+          
         </div>
       </nav>
       <ToastContainer containerId={"header-toast"} />

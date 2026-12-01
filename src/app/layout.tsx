@@ -12,7 +12,8 @@ import { NextUiProvider } from "./_components/providers/NextUIProvider";
 import { ToastContainer } from "react-toastify";
 import Footer from "./_components/Footer";
 import "react-toastify/dist/ReactToastify.css";
-import { getServerAuthSession } from "@/server/auth";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/server/auth";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -30,13 +31,13 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await getServerAuthSession();
+  const session = await getServerSession(authOptions);
 
   return (
     <html lang="en">
       <body className={`font-sans ${inter.variable}`}>
-        <Provider>
-          <ReduxProvider user={session!}>
+        <Provider session={session}>
+          <ReduxProvider user={session?.user!}>
             <TRPCReactProvider>
               <NextUiProvider>
                 <div className="bg-slate-950">

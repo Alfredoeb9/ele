@@ -5,7 +5,7 @@ import React, { type FC, type ReactNode } from "react";
 import type { Session } from "next-auth"; 
 
 interface ProviderProps {
-  session?: Session;
+  session: Session | null;
   children: ReactNode;
 }
 
