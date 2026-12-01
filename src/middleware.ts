@@ -1,50 +1,51 @@
-import { NextResponse } from "next/server";
-import { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
+import { getToken } from "next-auth/jwt";
 
-export function middleware(request: NextRequest) {
-  const sessionCookie = request.cookies.get("next-auth.session-token")?.value;
-
+export async function middleware(request: NextRequest) {
   const host = request.headers.get("host");
-  const wwwRegex = /^www\./;
-  // This redirect will only take effect on a production website (on a non-localhost domain)
-  if (
-    host?.startsWith("www.") &&
-    !request.headers.get("host")?.includes("localhost")
-  ) {
-    const newHost = host.replace(wwwRegex, "");
-    return NextResponse.redirect(
-      `https://${newHost}${request.nextUrl.pathname}`,
-      301,
-    );
+
+  if (host?.startsWith("www.") && !host.includes("localhost")) {
+    const url = request.nextUrl.clone();
+    url.host = host.replace(/^www\./, "");
+    return NextResponse.redirect(url, 301);
   }
 
-  const currentPath = request.nextUrl.pathname;
+  const protectedPatterns = [
+    /^\/friends(\/.*)?$/,                    // /friends and /friends/*
+    /^\/team-settings(\/.*)?$/,              // /team-settings and /team-settings/*
+    /^\/match\/enroll(\/.*)?$/,              // /match/enroll and /match/enroll/*
+    /^\/tickets(\/.*)?$/,                    // /tickets and /tickets/*
+    /^\/account-manage(\/.*)?$/,             // /account-manage and /account-manage/*
+    /^\/chat-feature(\/.*)?$/,               // /chat-feature and /chat-feature/*
+    /^\/profile\/[^\/]+$/,                   // /profile/[id]
+    /^\/money-match\/[^\/]+$/,               // /money-match/[id]
+  ];
 
-  const isProtectedRoute = (path: string): boolean => {
-    const protectedPatterns = [
-      /^\/friends(\/.*)?$/,                    // /friends and /friends/*
-      /^\/team-settings(\/.*)?$/,              // /team-settings and /team-settings/*
-      /^\/match\/enroll(\/.*)?$/,              // /match/enroll and /match/enroll/*
-      /^\/tickets(\/.*)?$/,                    // /tickets and /tickets/*
-      /^\/account-manage(\/.*)?$/,             // /account-manage and /account-manage/*
-      /^\/chat-feature(\/.*)?$/,               // /chat-feature and /chat-feature/*
-      /^\/profile\/[^\/]+$/,                   // /profile/[id]
-      /^\/money-match\/[^\/]+$/,               // /money-match/[id]
-    ];
+  const isProtected = protectedPatterns.some((pattern) =>
+    pattern.test(request.nextUrl.pathname),
+  );
 
-    return protectedPatterns.some(pattern => pattern.test(path));
-  };
+  if (!isProtected) {
+    return NextResponse.next();
+  }
 
-  if (isProtectedRoute(currentPath)) {
-    if (!sessionCookie) {
-      const signInUrl = new URL('/sign-in', request.url);
-      signInUrl.searchParams.set('callbackUrl', currentPath);
-      return NextResponse.redirect(signInUrl);
-    }
+  const token = await getToken({
+    req: request,
+    secret: process.env.NEXTAUTH_SECRET,
+    secureCookie: process.env.NODE_ENV === "production",
+  });
+
+  if (!token) {
+    const signInUrl = new URL("/sign-in", request.url);
+    signInUrl.searchParams.set(
+      "callbackUrl",
+      request.nextUrl.pathname + request.nextUrl.search,
+    );
+
+    return NextResponse.redirect(signInUrl);
   }
 
   return NextResponse.next();
-
 }
 
 export const config = {
