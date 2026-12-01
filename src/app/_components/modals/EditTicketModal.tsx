@@ -14,29 +14,23 @@ import { ToastContainer, toast } from "react-toastify";
 
 import "react-toastify/dist/ReactToastify.css";
 
-interface editNewTicketTypes {
+interface EditTicketModalTypes {
     open: boolean;
     onOpenChange: () => void;
     handleModalPath: (path: string) => void;
     ticketId: string;
     ticketText: string;
     selectedCategory: string;
-    sessionEmail: string | undefined;
-    sessionId: string | undefined;
-    editrUser: string | undefined;
 }
 
-export default function editNewTicket({
+export default function EditTicketModals({
   open,
   onOpenChange,
   handleModalPath,
   ticketId,
   ticketText,
   selectedCategory,
-  sessionEmail,
-  sessionId,
-  editrUser
-}: editNewTicketTypes) {
+}: EditTicketModalTypes) {
   const { onClose } = useDisclosure();
   const [size] = useState<string>("md");
   const [text, setTicketText] = useState<string>(ticketText);
@@ -156,9 +150,6 @@ export default function editNewTicket({
 
                       editTicket.mutate({
                         ticketId: ticketId,
-                        userName: editrUser!,
-                        userEmail: sessionEmail!,
-                        userId: sessionId!,
                         cat: selectedCategory,
                         text: text,
                       });

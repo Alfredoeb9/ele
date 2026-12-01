@@ -261,12 +261,9 @@ export default function CreateTeam() {
           onClick={() => {
             createTeam.mutate({
               teamCategory: selectedCategory,
-              userId: session.data?.user.id!,
               gameId: selectedGameId,
               gameText: selectedGame,
               teamName: teamName,
-              email: session.data?.user.email!,
-              userName: session.data?.user.username!,
             });
           }}
           className="mt-4 flex w-full justify-center rounded-md bg-indigo-600 px-3 py-1.5 text-2xl font-semibold leading-6 text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:bg-slate-500 sm:text-xl"

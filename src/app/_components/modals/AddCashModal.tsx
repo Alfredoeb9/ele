@@ -5,11 +5,8 @@ import {
   ModalHeader,
   ModalBody,
   useDisclosure,
-  Select,
-  SelectItem,
-  Button,
 } from "@nextui-org/react";
-import { useEffect, useState, useRef } from "react";
+import { useState, useRef } from "react";
 import { ToastContainer, toast } from "react-toastify";
 import {
   useStripe,
@@ -43,7 +40,6 @@ export function StripePaymentForm({
   amount,
   onSuccess,
 }: StripePaymentFormTypes) {
-  const {onClose} = useDisclosure();
   const stripe = useStripe();
   const elements = useElements();
   const utils = api.useUtils();

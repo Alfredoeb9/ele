@@ -11,7 +11,6 @@ import {
 import { useState } from "react";
 import { api } from "@/trpc/react";
 import { ToastContainer, toast } from "react-toastify";
-import { useSession } from "next-auth/react";
 
 import "react-toastify/dist/ReactToastify.css";
 import { ticketOptions } from "@/lib/sharedData";
@@ -33,12 +32,6 @@ export default function CreateNewTicket({
   const [selectedCategory, setSelectedCategory] = useState("");
 
   const utils = api.useUtils();
-
-  const session = useSession();
-
-  const sessionUser = session.data?.user;
-
-  const createrUser = session.data?.user.username;
 
   const createTicket = api.ticket.createNewTicket.useMutation({
     onSuccess: async () => {
@@ -150,9 +143,6 @@ export default function CreateNewTicket({
                       e.preventDefault();
 
                       createTicket.mutate({
-                        userName: createrUser!,
-                        userEmail: sessionUser?.email!,
-                        userId: sessionUser?.id!,
                         cat: selectedCategory,
                         text: ticketText,
                       });

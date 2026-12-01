@@ -120,9 +120,7 @@ export default function SendFriendRequest({
                       e.preventDefault();
 
                       sendRequest.mutate({
-                        userName,
-                        id: id!,
-                        senderUserName: senderUser!,
+                        targetUsername: userName,
                       });
                     }}
                   >

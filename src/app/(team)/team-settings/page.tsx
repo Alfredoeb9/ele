@@ -200,7 +200,6 @@ export default function TeamSettings() {
             open={isOpen}
             onOpenChange={onOpenChange}
             handleModalPath={handleModalPath}
-            userEmail={session.data?.user.email!}
             teamName={teamName}
             teamId={teamId}
           />
