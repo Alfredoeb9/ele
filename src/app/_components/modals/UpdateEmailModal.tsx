@@ -10,14 +10,12 @@ import {
 import { useEffect, useState } from "react";
 import { api } from "@/trpc/react";
 import { ToastContainer, toast } from "react-toastify";
-import { type SessionContextValue } from "next-auth/react";
 
 interface SendTeamInvite {
   open: boolean;
   onOpenChange: () => void;
   newEmail: string;
   oldEmail: string;
-  session: SessionContextValue;
 }
 
 export default function SendTeamInvite({
@@ -25,7 +23,6 @@ export default function SendTeamInvite({
   onOpenChange,
   oldEmail,
   newEmail,
-  session,
 }: SendTeamInvite) {
   const { onClose } = useDisclosure();
   const [size] = useState<string>("md");
@@ -37,11 +34,10 @@ export default function SendTeamInvite({
     setNewEmail(newEmail);
   }, [newEmail, open]);
 
-  const updateUsername = api.user.updateUsersEmail.useMutation({
+  const requestEmailChange = api.user.updateUsersEmail.useMutation({
     onSuccess: async () => {
-      await session.update({ email: newEmail });
       await utils.user.getSingleUserWithAccountInfo.invalidate();
-      toast("Email has been updated", {
+      toast("Verify the link sent to your new email address to complete the change.", {
         position: "bottom-right",
         autoClose: 3400,
         closeOnClick: true,
@@ -135,7 +131,7 @@ export default function SendTeamInvite({
                           toastId: 56,
                         });
                       } else {
-                        updateUsername.mutate({
+                        requestEmailChange.mutate({
                           newEmail: newEmail,
                         });
                       }

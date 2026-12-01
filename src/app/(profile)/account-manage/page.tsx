@@ -169,7 +169,6 @@ export default function AccountSettings() {
                         <CustomUpdateUserEmailButton
                           newEmail={changeEmail}
                           oldEmail={session.data?.user.email!}
-                          session={session}
                         />
                       </div>
                     </div>

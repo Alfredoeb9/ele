@@ -5,8 +5,8 @@ import { type Session } from "next-auth";
 import { useSession, signIn, getSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAppDispatch } from "@/redux/hooks";
-import { useResend } from "../hooks/resend";
 import { login, type UserAuthProps } from "../redux/features/AuthContext";
+import { useResend } from "../hooks/resend";
 
 const transformSessionToUserAuthProps = (session: Session): UserAuthProps => {
   return {
@@ -36,7 +36,7 @@ const SignIn = () => {
   const [verifyEmail, setVerifyEmail] = useState<boolean>(false);
   const [password, setPassword] = useState<string>("");
   const [error, setError] = useState<string>("");
-  const { resend, error2, isLoading2 } = useResend();
+  const { resend, error2, message: resendMessage, isLoading2 } = useResend();
   const [show, setShow] = useState({ password: false });
 
   const callbackUrl = useMemo(() => {
@@ -115,7 +115,7 @@ const SignIn = () => {
   const resendEmail = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      await resend(e, email, "resend");
+      await resend(e, email);
     } catch (error) {
       setError(error as string);
     }
@@ -204,6 +204,9 @@ const SignIn = () => {
               >
                 RESEND EMAIL
               </button>
+              {resendMessage && (
+                <p className="mt-2 text-sm text-green-300">{resendMessage}</p>
+              )}
             </div>
           )}
         </section>

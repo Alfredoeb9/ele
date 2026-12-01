@@ -1,102 +1,166 @@
 import { z } from "zod";
-import { and, eq, sql, desc } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { gte } from "drizzle-orm";
+import { createHash, randomBytes } from "crypto";
 import bcrypt from "bcryptjs";
-import { createTRPCRouter, protectedProcedure, publicProcedure } from "@/server/api/trpc";
+import { TRPCError } from "@trpc/server";
 import {
+  createTRPCRouter,
+  protectedProcedure,
+  publicProcedure,
+  type Context,
+} from "@/server/api/trpc";
+import {
+  authRecoveryTokens,
+  authRequestLimits,
   followsTables,
   gamerTags,
   notificationsTable,
   socialTags,
   stripeAccount,
   teamMembersTable,
+  teams,
   tickets,
   users,
   usersRecordTable,
-  verificationTokens,
 } from "@/server/db/schema";
-import { createRandomUUID, createToken, emailRegx } from "@/lib/utils/utils";
+import { createRandomUUID } from "@/lib/utils/utils";
 import { env } from "@/env";
 
+const normalizeEmail = (email: string) => email.trim().toLowerCase();
+const normalizeUsername = (username: string) => username.trim().toLowerCase();
+const hashToken = (token: string) =>
+  createHash("sha256").update(token).digest("hex");
 
+async function limitAuthRequests(
+  ctx: Pick<Context, "db" | "clientIp">,
+  action: string,
+  identifier: string,
+  limit: number,
+  windowMs: number,
+) {
+  const now = Date.now();
+  const limits = [
+    { identifier, limit },
+    ...(ctx.clientIp
+      ? [{ identifier: `ip:${ctx.clientIp}`, limit: Math.max(10, limit * 5) }]
+      : []),
+  ];
+
+  for (const requestLimit of limits) {
+    const key = hashToken(`${action}:${requestLimit.identifier}`);
+    const [record] = await ctx.db
+      .insert(authRequestLimits)
+      .values({ key, windowStartedAt: now, requestCount: 1 })
+      .onConflictDoUpdate({
+        target: authRequestLimits.key,
+        set: {
+          windowStartedAt: sql`CASE WHEN ${authRequestLimits.windowStartedAt} <= ${now - windowMs} THEN ${now} ELSE ${authRequestLimits.windowStartedAt} END`,
+          requestCount: sql`CASE WHEN ${authRequestLimits.windowStartedAt} <= ${now - windowMs} THEN 1 ELSE ${authRequestLimits.requestCount} + 1 END`,
+        },
+      })
+      .returning({ requestCount: authRequestLimits.requestCount });
+
+    if ((record?.requestCount ?? requestLimit.limit + 1) > requestLimit.limit) {
+      throw new TRPCError({
+        code: "TOO_MANY_REQUESTS",
+        message: "Too many requests. Please try again later.",
+      });
+    }
+  }
+}
 
 export const userRouter = createTRPCRouter({
   create: publicProcedure
     .input(
       z.object({
-        email: z.string().min(1),
-        password: z.string().min(1),
-        username: z.string().min(1),
-        firstName: z.string().min(1),
-        lastName: z.string().min(1),
+        email: z.string().trim().email().max(255).transform(normalizeEmail),
+        password: z.string().min(10).max(128),
+        username: z
+          .string()
+          .trim()
+          .min(3)
+          .max(30)
+          .regex(/^[a-zA-Z0-9_]+$/)
+          .transform(normalizeUsername),
+        firstName: z.string().trim().min(1).max(100),
+        lastName: z.string().trim().min(1).max(100),
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      if (input.email.length <= 0)
-        throw new Error("Please provide a proper email");
-      if (input.password.length <= 0)
-        throw new Error("Please provide a proper password");
-      if (input.username.length <= 0)
-        throw new Error("Please provide a proper username");
-      if (input.firstName.length <= 0)
-        throw new Error("Please provide a proper first name");
-      if (input.lastName.length <= 0)
-        throw new Error("Please provide a proper last name");
+      await limitAuthRequests(
+        ctx,
+        "signup",
+        input.email,
+        3,
+        60 * 60 * 1000,
+      );
 
-      try {
-        const isEmailValid = await emailRegx(input.email);
+      const duplicate = await ctx.db.query.users.findFirst({
+        where: eq(users.email, input.email),
+        columns: { id: true },
+      });
+      if (duplicate) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "An account with this email already exists.",
+        });
+      }
+      const duplicateUsername = await ctx.db.query.users.findFirst({
+        where: eq(users.username, input.username),
+        columns: { id: true },
+      });
+      if (duplicateUsername) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "This username is already in use.",
+        });
+      }
 
-        if (!isEmailValid) {
-          throw new Error("Please provide a proper email");
-        }
-
-        const salt = await bcrypt.genSalt();
-
-        const hashedPassword = await bcrypt.hash(input.password, salt);
-
-        await ctx.db.insert(users).values({
-          id: crypto.randomUUID(),
+      const userId = crypto.randomUUID();
+      const hashedPassword = await bcrypt.hash(input.password, 12);
+      const token = randomBytes(32).toString("hex");
+      await ctx.db.transaction(async (tx) => {
+        await tx.insert(users).values({
+          id: userId,
           email: input.email,
           password: hashedPassword,
           username: input.username,
           firstName: input.firstName,
           lastName: input.lastName,
         });
-
-        const newUser = await ctx.db
-          .select()
-          .from(users)
-          .where(eq(users.email, input.email));
-
-        if (newUser[0] === null || newUser[0] === undefined)
-          throw new Error("Error occured signing up");
-
-        const token = await createToken(newUser[0].id);
-
-        const link = `${env.REACT_APP_BASE_URL}/verify-email/${token}`;
-        const fullName = newUser[0].firstName + " " + newUser[0].lastName;
-
-        await ctx.db.insert(verificationTokens).values({
-          token: token,
-          id: newUser[0].id,
-        });
-
-        // create stripeAccountTable after they verify account
-        await ctx.db.insert(stripeAccount).values({
+        await tx.insert(stripeAccount).values({
           stripeId: crypto.randomUUID(),
-          username: newUser[0].username,
-          userId: newUser[0].id,
+          username: input.username,
+          userId,
           balance: 0,
         });
+        await tx.insert(authRecoveryTokens).values({
+          tokenHash: hashToken(token),
+          userId,
+          purpose: "email_verification",
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        });
+      });
 
-        const { sentVerifyUserEmail } = await import(
-          "@/app/api/auth/[...nextauth]/mailer"
+      const { sentVerifyUserEmail } = await import(
+        "@/app/api/auth/[...nextauth]/mailer"
+      );
+      try {
+        await sentVerifyUserEmail(
+          input.email,
+          `${input.firstName} ${input.lastName}`,
+          `${env.REACT_APP_BASE_URL}/verify-email/${token}`,
         );
-
-        await sentVerifyUserEmail(newUser[0].email, fullName, link);
-        return "success";
       } catch (error) {
-        throw new Error(error as string);
+        console.error("Verification email delivery failed", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message:
+            "Your account was created, but the verification email could not be sent. Please request a new email from the sign-in page.",
+        });
       }
+      return "Account created. Check your email to verify it.";
     }),
 
   verifyUser: publicProcedure
@@ -106,49 +170,204 @@ export const userRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      try {
-        const dbUser = await ctx.db
-          .select()
-          .from(verificationTokens)
-          .where(eq(verificationTokens.token, input.token));
-
-        if (!dbUser[0])
-          throw new Error("Error: New such user found Please sign up");
-
-        const userInfo = await ctx.db
-          .select()
-          .from(users)
-          .where(eq(users.id, dbUser[0].id));
-
-        if (!userInfo[0]) throw new Error("Error: Service error!");
-
-        await ctx.db
-          .update(users)
-          .set({ isVerified: true })
-          .where(eq(users.id, dbUser[0].id));
-
-        await ctx.db
-          .update(verificationTokens)
-          .set({ updatedAt: new Date() })
-          .where(eq(verificationTokens.token, input.token));
-
-        const userId = dbUser[0].id;
-        const userName = userInfo[0]?.username;
-
-        if (!userId || !userName) {
-          throw new Error("Invalid user data");
+      await limitAuthRequests(
+        ctx,
+        "verify-email",
+        hashToken(input.token),
+        5,
+        15 * 60 * 1000,
+      );
+      return ctx.db.transaction(async (tx) => {
+        const [token] = await tx
+          .update(authRecoveryTokens)
+          .set({ consumedAt: new Date() })
+          .where(
+            and(
+              eq(authRecoveryTokens.tokenHash, hashToken(input.token)),
+              gt(authRecoveryTokens.expiresAt, new Date()),
+              isNull(authRecoveryTokens.consumedAt),
+              or(
+                eq(authRecoveryTokens.purpose, "email_verification"),
+                eq(authRecoveryTokens.purpose, "email_change"),
+              ),
+            ),
+          )
+          .returning();
+        if (!token) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "This verification link is invalid or has expired.",
+          });
         }
 
-        await ctx.db.insert(usersRecordTable).values({
-          id: createRandomUUID(),
-          userId: userId,
-          userName: userName,
-        });
+        if (token.purpose === "email_change") {
+          if (!token.targetEmail) {
+            throw new TRPCError({
+              code: "INTERNAL_SERVER_ERROR",
+              message: "Email change token is missing its destination.",
+            });
+          }
+          await tx
+            .update(users)
+            .set({ email: token.targetEmail })
+            .where(eq(users.id, token.userId));
+        } else {
+          await tx
+            .update(users)
+            .set({ isVerified: true })
+            .where(eq(users.id, token.userId));
 
+          const user = await tx.query.users.findFirst({
+            where: eq(users.id, token.userId),
+            columns: { username: true },
+          });
+          if (!user?.username) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "User not found.",
+            });
+          }
+          await tx.insert(usersRecordTable).values({
+            id: createRandomUUID(),
+            userId: token.userId,
+            userName: user.username,
+          });
+        }
         return "success";
+      });
+    }),
+
+  resendVerification: publicProcedure
+    .input(z.object({ email: z.string().trim().email().max(255) }))
+    .mutation(async ({ ctx, input }) => {
+      const email = normalizeEmail(input.email);
+      await limitAuthRequests(ctx, "resend-verification", email, 3, 60 * 60 * 1000);
+      const generic =
+        "If your account needs verification, an email will be sent shortly.";
+      const user = await ctx.db.query.users.findFirst({
+        where: eq(users.email, email),
+      });
+      if (!user || user.isVerified) return generic;
+
+      const tokenValue = randomBytes(32).toString("hex");
+      await ctx.db.transaction(async (tx) => {
+        await tx
+          .update(authRecoveryTokens)
+          .set({ consumedAt: new Date() })
+          .where(
+            and(
+              eq(authRecoveryTokens.userId, user.id),
+              eq(authRecoveryTokens.purpose, "email_verification"),
+              isNull(authRecoveryTokens.consumedAt),
+            ),
+          );
+        await tx.insert(authRecoveryTokens).values({
+          tokenHash: hashToken(tokenValue),
+          userId: user.id,
+          purpose: "email_verification",
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        });
+      });
+
+      try {
+        const { sentVerifyUserEmail } = await import(
+          "@/app/api/auth/[...nextauth]/mailer"
+        );
+        await sentVerifyUserEmail(
+          email,
+          `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim(),
+          `${env.REACT_APP_BASE_URL}/verify-email/${tokenValue}`,
+        );
       } catch (error) {
-        throw new Error(error as string);
+        console.error("Verification email delivery failed", error);
       }
+      return generic;
+    }),
+
+  requestPasswordReset: publicProcedure
+    .input(z.object({ email: z.string().trim().email().max(255) }))
+    .mutation(async ({ ctx, input }) => {
+      const email = normalizeEmail(input.email);
+      await limitAuthRequests(ctx, "password-reset", email, 3, 60 * 60 * 1000);
+      const generic =
+        "If an account exists for that email, password reset instructions will be sent.";
+      const user = await ctx.db.query.users.findFirst({
+        where: eq(users.email, email),
+      });
+      if (!user || !user.isVerified) return generic;
+
+      const tokenValue = randomBytes(32).toString("hex");
+      await ctx.db.transaction(async (tx) => {
+        await tx
+          .update(authRecoveryTokens)
+          .set({ consumedAt: new Date() })
+          .where(
+            and(
+              eq(authRecoveryTokens.userId, user.id),
+              eq(authRecoveryTokens.purpose, "password_reset"),
+              isNull(authRecoveryTokens.consumedAt),
+            ),
+          );
+        await tx.insert(authRecoveryTokens).values({
+          tokenHash: hashToken(tokenValue),
+          userId: user.id,
+          purpose: "password_reset",
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        });
+      });
+
+      try {
+        const { sendResetPasswordLink } = await import(
+          "@/app/api/auth/[...nextauth]/mailer"
+        );
+        await sendResetPasswordLink(
+          email,
+          `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim(),
+          `${env.REACT_APP_BASE_URL}/reset-password/${tokenValue}`,
+        );
+      } catch (error) {
+        console.error("Password reset email delivery failed", error);
+      }
+      return generic;
+    }),
+
+  resetPassword: publicProcedure
+    .input(
+      z.object({
+        token: z.string().min(1).max(256),
+        password: z.string().min(10).max(128),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      await limitAuthRequests(
+        ctx,
+        "password-reset-token",
+        hashToken(input.token),
+        5,
+        60 * 60 * 1000,
+      );
+      const password = await bcrypt.hash(input.password, 12);
+      await ctx.db.transaction(async (tx) => {
+        const [token] = await tx
+          .update(authRecoveryTokens)
+          .set({ consumedAt: new Date() })
+          .where(
+            and(
+              eq(authRecoveryTokens.tokenHash, hashToken(input.token)),
+              eq(authRecoveryTokens.purpose, "password_reset"),
+              gt(authRecoveryTokens.expiresAt, new Date()),
+              isNull(authRecoveryTokens.consumedAt),
+            ),
+          )
+          .returning({ userId: authRecoveryTokens.userId });
+        if (token) {
+          await tx
+            .update(users)
+            .set({ password })
+            .where(eq(users.id, token.userId));
+        }
+      });
+      return "If the reset link was valid, the password has been updated.";
     }),
 
   getSingleUser: protectedProcedure
@@ -174,74 +393,26 @@ export const userRouter = createTRPCRouter({
       }),
     )
     .query(async ({ ctx, input }) => {
-      try {
-        const userEmail = ctx.session?.user.email!;
-
-        if (input.pathname === "enroll") {
-          const userWithSpecificTeam = await ctx.db.query.users.findFirst({
-            where: eq(users.email, userEmail),
-            columns: {
-              password: false,
-            },
-            with: {
-              teams: {
-                where: (teams, { eq, and }) =>
-                  and(
-                    eq(teams.gameTitle, input.gameId),
-                    eq(teams.teamCategory, input.cat!),
-                  ),
-                with: {
-                  members: {
-                    with: {
-                      user: {
-                        columns: {
-                          password: false,
-                        },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          });
-
-          if (!userWithSpecificTeam)
-            throw new Error("Error occured getting team data");
-
-          return userWithSpecificTeam;
-        } else {
-          const userWithSpecificTeam = await ctx.db.query.users.findFirst({
-            where: eq(users.email, userEmail),
-            columns: {
-              password: false,
-            },
-            with: {
-              teamMembers: {
-                where: (teamMembers, { eq }) =>
-                  eq(teamMembers.game, input.gameId),
-              },
-            },
-          });
-          return {
-            id: userWithSpecificTeam?.id,
-            username: userWithSpecificTeam?.username,
-            firstName: userWithSpecificTeam?.firstName,
-            lastName: userWithSpecificTeam?.lastName,
-            isVerified: userWithSpecificTeam?.isVerified,
-            role: userWithSpecificTeam?.role,
-            email: userWithSpecificTeam?.email,
-            credits: userWithSpecificTeam?.credits,
-            teamId: userWithSpecificTeam?.teamId,
-            teams: userWithSpecificTeam?.teamMembers,
-          };
-        }
-
-      } catch (error) {
-        throw new Error(error as string);
+      const currentUser = await ctx.db.query.users.findFirst({
+        where: eq(users.id, ctx.session.user.id),
+        columns: { password: false },
+        with: {
+          teams: {
+            where: (team, { and, eq }) =>
+              and(
+                eq(team.gameTitle, input.gameId),
+                ...(input.cat ? [eq(team.teamCategory, input.cat)] : []),
+              ),
+          },
+        },
+      });
+      if (!currentUser) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "User not found." });
       }
+      return currentUser;
     }),
 
-  getSingleUserWithTeams: publicProcedure
+  getSingleUserWithTeams: protectedProcedure
     .input(
       z.object({
         email: z.string().min(1).optional(),
@@ -315,12 +486,12 @@ export const userRouter = createTRPCRouter({
     }),
 
   getSingleUserWithTeamMembers: protectedProcedure
-    .query(async ({ ctx, input }) => {
+    .query(async ({ ctx }) => {
       try {
-        const userEmail = ctx.session?.user.email!;
+        const userId = ctx.session.user.id;
 
         const currentUserWithTeamMembers = await ctx.db.query.users.findFirst({
-          where: eq(users.email, userEmail),
+          where: eq(users.id, userId),
           columns: {
             password: false,
           },
@@ -344,12 +515,12 @@ export const userRouter = createTRPCRouter({
     }),
 
   getSingleUserWithAccountInfo: protectedProcedure
-    .query(async ({ ctx, input }) => {
+    .query(async ({ ctx }) => {
       try {
-        const userEmail = ctx.session.user.email;
+        const userId = ctx.session.user.id;
 
         const currentUserWithAccountInfo = await ctx.db.query.users.findFirst({
-          where: eq(users.email, userEmail!),
+          where: eq(users.id, userId),
           columns: {
             password: false,
           },
@@ -373,7 +544,7 @@ export const userRouter = createTRPCRouter({
         .select()
         .from(usersRecordTable)
         .orderBy(desc(usersRecordTable.wins));
-    } catch (error) {
+    } catch {
       throw new Error("Error retrieivng leaderboard data");
     }
   }),
@@ -426,60 +597,99 @@ export const userRouter = createTRPCRouter({
     }),
 
   acceptFriendRequest: protectedProcedure
-    .input(
-      z.object({
-        targetId: z.string().min(1),
-        id: z.string().min(1),
-        type: z.string().min(1),
-        teamName: z.string().min(1),
-        game: z.string().min(1),
-        teamId: z.string().min(1),
-      }),
-    )
+    .input(z.object({ id: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
-      const targetEmail = ctx.session?.user.email;
-      const userName = ctx.session.user.name;
       const userId = ctx.session.user.id;
-
-      try {
-        switch (input.type) {
-          case "invite":
-            await ctx.db.insert(followsTables).values({
-              targetUser: input.targetId,
-              userId: userId,
-            });
-
-            // remove from notification table
-
-            await ctx.db
-              .delete(notificationsTable)
-              .where(eq(notificationsTable.id, input.id));
-
-            return "user is now your friend";
-
-          case "team-invite":
-            const t = await ctx.db.insert(teamMembersTable).values({
-              userId: targetEmail!,
-              inviteId: userId,
-              teamName: input.teamName,
-              game: input.game,
-              teamId: input.teamId,
-              userName: userName!,
-            });
-
-            // remove from notification table
-
-            await ctx.db
-              .delete(notificationsTable)
-              .where(eq(notificationsTable.id, input.id));
-
-            return t;
-          default:
-            break;
+      return ctx.db.transaction(async (tx) => {
+        const notification = await tx.query.notificationsTable.findFirst({
+          where: and(
+            eq(notificationsTable.id, input.id),
+            eq(notificationsTable.userId, userId),
+          ),
+        });
+        if (!notification) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Invitation not found.",
+          });
         }
-      } catch (error) {
-        throw new Error(error as string);
-      }
+        if (
+          notification.type === "team-invite" &&
+          (!notification.expiresAt ||
+            notification.expiresAt.getTime() <= Date.now())
+        ) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "This team invitation has expired.",
+          });
+        }
+
+        if (notification.type === "invite") {
+          const [consumed] = await tx
+            .delete(notificationsTable)
+            .where(
+              and(
+                eq(notificationsTable.id, input.id),
+                eq(notificationsTable.userId, userId),
+                eq(notificationsTable.type, "invite"),
+              ),
+            )
+            .returning({ id: notificationsTable.id });
+          if (!consumed) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "This invitation has already been used.",
+            });
+          }
+          await tx.insert(followsTables).values({
+            targetUser: notification.from,
+            userId,
+          });
+          return "user is now your friend";
+        }
+
+        if (!notification.resourceId) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Invitation does not identify a team.",
+          });
+        }
+        const team = await tx.query.teams.findFirst({
+          where: eq(teams.id, notification.resourceId),
+        });
+        if (!team) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "Team not found." });
+        }
+
+        const [consumed] = await tx
+          .delete(notificationsTable)
+          .where(
+            and(
+              eq(notificationsTable.id, input.id),
+              eq(notificationsTable.userId, userId),
+              eq(notificationsTable.type, "team-invite"),
+              gt(notificationsTable.expiresAt, new Date()),
+            ),
+          )
+          .returning({ id: notificationsTable.id });
+        if (!consumed) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "This invitation has expired or has already been used.",
+          });
+        }
+
+        await tx.insert(teamMembersTable).values({
+          userId,
+          inviteId: notification.id,
+          teamId: team.id,
+          teamName: team.team_name,
+          game: team.gameTitle,
+          userName: ctx.session.user.username ?? "",
+          role: "member",
+        });
+        return "team invitation accepted";
+      });
     }),
 
   declineRequest: protectedProcedure
@@ -673,10 +883,10 @@ export const userRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       try {
-        const ctxEmail = ctx.session.user.email;
+        const userId = ctx.session.user.id;
 
         const currentUserWithSocialMedia = await ctx.db.query.users.findFirst({
-          where: eq(users.email, ctxEmail!),
+          where: eq(users.id, userId),
           columns: {
             password: false,
           },
@@ -739,10 +949,10 @@ export const userRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       try {
-        const ctxEmail = ctx.session.user.email;
+        const userId = ctx.session.user.id;
 
         const currentUserWithGamerTags = await ctx.db.query.users.findFirst({
-          where: eq(users.email, ctxEmail!),
+          where: eq(users.id, userId),
           columns: {
             password: false,
           },
@@ -795,56 +1005,115 @@ export const userRouter = createTRPCRouter({
   updateUsersUsername: protectedProcedure
     .input(
       z.object({
-        newUserName: z.string().min(1),
+        newUserName: z
+          .string()
+          .trim()
+          .min(3)
+          .max(30)
+          .regex(/^[a-zA-Z0-9_]+$/)
+          .transform(normalizeUsername),
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      try {
-        const userId = ctx.session.user.id;
-
-        const doesUserExist = await ctx.db
-          .select()
-          .from(users)
-          .where(eq(users.id, userId));
-
-        if (!doesUserExist) throw new Error("User does not exist");
-
-        return await ctx.db
-          .update(users)
-          .set({
-            username: input.newUserName,
-            credits: sql`${users.credits} - 5`,
-          })
-          .where(eq(users.id, userId));
-      } catch (error) {
-        throw new Error(error as string);
+      const [updatedUser] = await ctx.db
+        .update(users)
+        .set({
+          username: input.newUserName,
+          credits: sql`${users.credits} - 5`,
+        })
+        .where(
+          and(
+            eq(users.id, ctx.session.user.id),
+            gte(users.credits, 5),
+          ),
+        )
+        .returning({ id: users.id });
+      if (!updatedUser) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "The account was not found or does not have enough credits.",
+        });
       }
+      return "Username updated";
     }),
 
   updateUsersEmail: protectedProcedure
     .input(
       z.object({
-        newEmail: z.string().min(1),
+        newEmail: z.string().trim().email().max(255).transform(normalizeEmail),
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      try {
-        const userId = ctx.session.user.id;
-
-        const doesUserExist = await ctx.db
-          .select()
-          .from(users)
-          .where(eq(users.id, userId));
-
-        if (!doesUserExist) throw new Error("User does not exist");
-
-        return await ctx.db
-          .update(users)
-          .set({ username: input.newEmail })
-          .where(eq(users.id, userId));
-      } catch (error) {
-        throw new Error(error as string);
+      await limitAuthRequests(
+        ctx,
+        "email-change",
+        input.newEmail,
+        3,
+        60 * 60 * 1000,
+      );
+      const userId = ctx.session.user.id;
+      const currentUser = await ctx.db.query.users.findFirst({
+        where: eq(users.id, userId),
+      });
+      if (!currentUser) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "User not found." });
       }
+      if (currentUser.email === input.newEmail) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "This is already the account email.",
+        });
+      }
+      const existing = await ctx.db.query.users.findFirst({
+        where: eq(users.email, input.newEmail),
+        columns: { id: true },
+      });
+      if (existing) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "This email address is already in use.",
+        });
+      }
+
+      const tokenValue = randomBytes(32).toString("hex");
+      await ctx.db.transaction(async (tx) => {
+        await tx
+          .update(authRecoveryTokens)
+          .set({ consumedAt: new Date() })
+          .where(
+            and(
+              eq(authRecoveryTokens.userId, userId),
+              eq(authRecoveryTokens.purpose, "email_change"),
+              isNull(authRecoveryTokens.consumedAt),
+            ),
+          );
+        await tx.insert(authRecoveryTokens).values({
+          tokenHash: hashToken(tokenValue),
+          userId,
+          purpose: "email_change",
+          targetEmail: input.newEmail,
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        });
+      });
+
+      try {
+        const { sentVerifyUserEmail } = await import(
+          "@/app/api/auth/[...nextauth]/mailer"
+        );
+        await sentVerifyUserEmail(
+          input.newEmail,
+          `${currentUser.firstName ?? ""} ${currentUser.lastName ?? ""}`.trim(),
+          `${env.REACT_APP_BASE_URL}/verify-email/${tokenValue}`,
+        );
+      } catch (error) {
+        console.error("Email change verification delivery failed", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message:
+            "The verification email could not be sent. Please submit the email change request again.",
+        });
+      }
+      return "A verification link has been sent to the new email address.";
     }),
 
   getLatest: publicProcedure.query(({ ctx }) => {

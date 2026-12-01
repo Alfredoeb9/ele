@@ -20,23 +20,7 @@ import AddCashModal from "./modals/AddCashModal";
 import OnboardToStripe from "./modals/OnboardToStripe";
 import { formatStripeBalance } from "@/lib/utils/utils";
 
-interface TeamInviteMetaData {
-  teamId?: string;
-  game?: string;
-  teamName?: string;
-}
-
-interface FriendInviteMetaData {
-  // Add actual properties you use for friend invites
-  userId?: string;
-  message?: string;
-}
-
-type NotificationMetaData = TeamInviteMetaData | FriendInviteMetaData;
-
-type TypedNotification = Omit<NotificationType, 'metaData'> & {
-  metaData: NotificationMetaData;
-};
+type TypedNotification = NotificationType;
 
 export default function Header() {
   const { isOpen, onOpen, onOpenChange } = useDisclosure();
@@ -172,36 +156,12 @@ export default function Header() {
   });
 
   const handleAcceptRequest = useCallback((notification: TypedNotification) => {
-    if (!sessionUser?.id || !sessionUser?.username) {
-      console.error("Missing user data");
+    if (!sessionUser?.id) {
+      console.error("Missing user ID");
       return;
     }
 
-    // Type guard to safely access team-specific properties
-    if (notification.type === "team-invite") {
-      const metaData = notification.metaData as TeamInviteMetaData;
-      
-      acceptRequest.mutate({
-        
-        targetId: notification.from,
-        id: notification.id,
-        type: notification.type,
-        teamId: metaData?.teamId ?? "",
-        game: metaData?.game ?? "",
-        teamName: metaData?.teamName ?? "",
-  
-      });
-    } else if (notification.type === "invite") {
-      // Friend invite - no team properties needed
-      acceptRequest.mutate({
-        targetId: notification.from,
-        id: notification.id,
-        type: notification.type,
-        teamId: "", // Empty for friend requests
-        game: "",
-        teamName: "",
-      });
-    }
+    acceptRequest.mutate({ id: notification.id });
   }, [sessionUser, acceptRequest]);
 
   const handleDeclineRequest = useCallback((notification: TypedNotification) => {
@@ -329,8 +289,7 @@ export default function Header() {
                     >
                       {(usersNotifications?.data as TypedNotification[])?.map(
                         (notification) => {
-                          // Type-safe access to metaData
-                          const metaData = notification.metaData as TeamInviteMetaData;
+                          const metaData = notification.metaData;
 
                           return (
                           <DropdownItem

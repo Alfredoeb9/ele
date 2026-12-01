@@ -65,7 +65,7 @@ if (typeof CredentialsProvider === "function") {
         const existingUserByEmail = await db
           .select()
           .from(users)
-          .where(eq(users.email, credentials.email));
+          .where(eq(users.email, credentials.email.trim().toLowerCase()));
 
         if (!existingUserByEmail[0]) {
           throw new Error("Email and or password is not registered");

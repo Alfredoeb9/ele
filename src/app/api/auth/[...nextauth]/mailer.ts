@@ -21,11 +21,9 @@ const SMTPConfig = {
 });
 
 const sendEmail = async (mailOptions: Options) => {
-    transporter.verify((error) => {
-      if (error) throw Error("Something went wrong");
-    });
+    await transporter.verify();
     const emailResponse = await transporter.sendMail(mailOptions);
-    if (!emailResponse.messageId) return { error: "Sent Went Wrong" };
+    if (!emailResponse.messageId) throw new Error("Email delivery failed");
     return { result: "Email sent successfully" };
 };
 

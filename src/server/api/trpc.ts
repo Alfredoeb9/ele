@@ -39,10 +39,23 @@ export const createTRPCContext = async (
     | NodeHTTPCreateContextFnOptions<IncomingMessage, ws>,
 ) => {
   const session = await getServerAuthSession();
+  const requestHeaders =
+    "headers" in opts ? opts.headers : opts.req.headers;
+  const forwardedFor =
+    requestHeaders instanceof Headers
+      ? requestHeaders.get("x-forwarded-for")
+      : requestHeaders["x-forwarded-for"];
+  const clientIp =
+    typeof forwardedFor === "string"
+      ? forwardedFor.split(",")[0]?.trim()
+      : Array.isArray(forwardedFor)
+        ? forwardedFor[0]
+        : undefined;
 
   return {
     db,
     session,
+    clientIp,
     ...opts,
   };
 };

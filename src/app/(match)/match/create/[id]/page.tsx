@@ -209,7 +209,7 @@ export default function CreateMatch() {
     <div className="m-auto flex min-h-full w-96 flex-1 flex-col justify-center px-6 py-12 dark:bg-slate-800 lg:px-8">
       <section className="w-full sm:max-w-md md:mt-0">
         <h1 className="my-8 text-center text-2xl font-bold leading-9 tracking-tight text-white sm:text-3xl">
-          Create Money Match
+          Create Match
         </h1>
 
         <h2 className="text-white">
@@ -261,12 +261,12 @@ export default function CreateMatch() {
             className="block text-lg font-medium leading-6 text-white sm:text-xl"
             htmlFor={"start-time"}
           >
-            Match Entry:
+            Match Entry (0 for free):
           </label>
           <p className="pb-2">Note: this entry is per player</p>
           <Input
             placeholder="0.00"
-            min={1}
+            min={0}
             defaultValue={"1"}
             value={matchEntry as string}
             onChange={(e) => setMatchEntry(e.target.value)}
@@ -356,17 +356,15 @@ export default function CreateMatch() {
             Object.keys(gameRules).length <= 0 ||
             selectedGameTitle === null ||
             selectedGameTitle.length <= 0 ||
-            Number(matchEntry) <= 0 ||
+            Number(matchEntry) < 0 ||
             loading
           }
           onClick={(e) => {
             e.preventDefault();
             createGame.mutate({
-              gameTitle: gameData?.game,
+              teamId: teamIdNext,
               matchTitle: selectedGameTitle!,
               rules: confirmedGameRules,
-              teamCategory: teamCatNext,
-              teamName: teamName!,
               teamSize: String(teamSize),
               matchEntry: Number(matchEntry),
               startTime: startTime,
@@ -374,7 +372,7 @@ export default function CreateMatch() {
             });
           }}
         >
-          Create Money Match
+          {Number(matchEntry) === 0 ? "Create Free Match" : "Create Money Match"}
         </button>
 
         {/* {error && <div className="pt-2 font-bold text-red-600">{error}</div>} */}

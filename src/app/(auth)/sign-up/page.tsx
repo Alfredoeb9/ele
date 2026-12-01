@@ -15,6 +15,7 @@ export default function SignUp() {
   const [isVerified] = useState<boolean>(false);
   // const [spinnerLoading, setSpinnerLoading] = useState<boolean>(true);
   const [error, setError] = useState<string>("");
+  const [success, setSuccess] = useState("");
   const [show, setShow] = useState({ password: false });
   // const { signup, error, isLoading } = useSignup();
   // const { resend, error2, isLoading2 } = useResend();
@@ -68,7 +69,7 @@ export default function SignUp() {
   }, [user]);
 
   const createUser = api.user.create.useMutation({
-    onSuccess: () => {
+    onSuccess: (message) => {
       router.refresh();
       setEmail("");
       setPassword("");
@@ -76,11 +77,13 @@ export default function SignUp() {
       setFirstName("");
       setLastName("");
       setError("");
+      setSuccess(message);
       setShow({ password: false });
     },
     onError: (e) => {
       console.log("error", e.message);
       setError(e.message);
+      setSuccess("");
     },
   });
 
@@ -113,6 +116,7 @@ export default function SignUp() {
             <input
               className="mt-2 block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
               type="email"
+              maxLength={255}
               onChange={(e) => setEmail(e.target.value)}
               value={email}
             />
@@ -136,6 +140,8 @@ export default function SignUp() {
             <input
               className="mt-2 block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
               type={`${show.password ? "text" : "password"}`}
+              minLength={10}
+              maxLength={128}
               onChange={(e) => setPassword(e.target.value)}
               value={password}
             />
@@ -149,6 +155,8 @@ export default function SignUp() {
             <input
               className="mt-2 block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
               type="name"
+              minLength={3}
+              maxLength={30}
               onChange={(e) => setUsername(e.target.value)}
               value={username}
             />
@@ -194,6 +202,7 @@ export default function SignUp() {
             </button>
 
             {error && <div className="text-red-500">{error.toString()}</div>}
+            {success && <div className="text-green-400">{success}</div>}
           </form>
         </div>
       )}

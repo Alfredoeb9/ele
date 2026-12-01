@@ -1,11 +1,15 @@
 import { z } from "zod";
+import { eq } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
 import { createTRPCRouter, protectedProcedure } from "../trpc";
 import {
   moneyMatch,
+  matches,
+  nonCashMatch,
   teamMembersTable,
   teamRecordTable,
   teams,
-  tickets,
+  teamsToMatches,
 } from "@/server/db/schema";
 
 export const createRouter = createTRPCRouter({
@@ -20,7 +24,6 @@ export const createRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session?.user.id;
-      const userEmail = ctx.session?.user.email!;
       const userName = ctx.session?.user.username;
 
       await ctx.db.transaction(async (tx) => {
@@ -40,7 +43,7 @@ export const createRouter = createTRPCRouter({
         // this allows me to get multiple teams user is part of
         await tx.insert(teamMembersTable).values({
           teamId: teamRandomId,
-          userId: userEmail,
+          userId: userId,
           game: input.gameText,
           teamName: input.teamName,
           role: "owner",
@@ -58,35 +61,76 @@ export const createRouter = createTRPCRouter({
   createMoneyMatch: protectedProcedure
     .input(
       z.object({
-        gameTitle: z.string().min(1),
+        teamId: z.string().min(1),
         matchTitle: z.string().min(1),
-        teamName: z.string().min(1),
-        teamCategory: z.string().min(1),
         teamSize: z.string().min(1),
-        matchEntry: z.number().min(1),
+        matchEntry: z.number().min(0),
         startTime: z.string().min(1),
-        rules: z.array(z.any()),
+        rules: z.array(z.record(z.string())),
         platforms: z.array(z.string()),
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const [createdMatch] = await ctx.db
-        .insert(moneyMatch)
-        .values({
-          matchId: crypto.randomUUID(),
-          teamName: input.teamName,
-          createdBy: ctx.session.user.username,
-          matchName: input.matchTitle,
-          matchType: input.teamCategory,
-          matchEntry: input.matchEntry,
-          teamSize: input.teamSize,
-          startTime: input.startTime,
-          rules: input.rules,
-          gameTitle: input.gameTitle,
-          platform: input.platforms,
-        })
-        .returning();
+      const team = await ctx.db.query.teams.findFirst({
+        where: eq(teams.id, input.teamId),
+      });
+      if (!team) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Team not found" });
+      }
+      if (team.userId !== ctx.session.user.id) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Only the team owner can create a match for this team.",
+        });
+      }
+      if (!Number.isFinite(Date.parse(input.startTime)) || Date.parse(input.startTime) <= Date.now()) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Match start time must be in the future.",
+        });
+      }
 
-      return createdMatch;
-  }),
+      const matchId = crypto.randomUUID();
+      const sharedMatch = {
+        matchId,
+        teamName: team.team_name,
+        createdBy: ctx.session.user.username ?? "",
+        creatorTeamId: team.id,
+        matchName: input.matchTitle,
+        matchType: team.teamCategory,
+        teamSize: input.teamSize,
+        startTime: input.startTime,
+        rules: input.rules,
+        gameTitle: team.gameTitle,
+        platform: input.platforms,
+      };
+
+      return ctx.db.transaction(async (tx) => {
+        if (input.matchEntry === 0) {
+          await tx.insert(nonCashMatch).values(sharedMatch);
+          await tx.insert(matches).values({
+            id: matchId,
+            teamId: team.id,
+            nonCashMatchId: matchId,
+          });
+        } else {
+          await tx.insert(moneyMatch).values({
+            ...sharedMatch,
+            matchEntry: input.matchEntry,
+          });
+          await tx.insert(matches).values({
+            id: matchId,
+            teamId: team.id,
+            moneyMatchId: matchId,
+          });
+        }
+
+        await tx.insert(teamsToMatches).values({
+          match_id: matchId,
+          team_id: team.id,
+        });
+
+        return { matchId };
+      });
+    }),
 });

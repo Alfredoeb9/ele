@@ -9,6 +9,7 @@
     "db:push": "drizzle-kit push",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
+    "test:server": "tsx --test tests/server-hardening.test.ts",
     "dev": "next dev",
     "dev:wss": "cross-env PORT=3001 tsx watch src/server/websocket/socket.ts --tsconfig tsconfig.server.json ",
     "lint": "next lint",

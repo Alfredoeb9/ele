@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
-import { Select } from "@nextui-org/react";
+import { Select, SelectItem } from "@nextui-org/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.min.css";
@@ -14,7 +14,6 @@ export default function Enroll() {
   const session = useSession();
   const [gameIdError, setGameIdError] = useState<boolean>(false);
   const [selectedGames, setSelectedGames] = useState<string>("");
-  const [teamName, setTeamName] = useState<string>("");
 
   if (session.status === "unauthenticated") router.push("/sign-in");
 
@@ -57,6 +56,8 @@ export default function Enroll() {
   const currentUser = api.user.getSingleUserByTeamId.useQuery(
     {
       gameId: tournament.data && (tournament?.data[0]?.game as string | any),
+      pathname: "enroll",
+      cat: tournament.data?.[0]?.category ?? undefined,
     },
     {
       enabled:
@@ -84,8 +85,11 @@ export default function Enroll() {
 
   const enrollTeam = api.matches.enrollTeamToTournament.useMutation({
     onSuccess: () => {
+      const selectedTeam = teams?.find(
+        (team: { id: string }) => team.id === selectedGames,
+      );
       toast(
-        `${teamName} has been enrolled into ${tournament?.data![0]?.name} tournament`,
+        `${selectedTeam?.team_name ?? "Your team"} has been enrolled into ${tournament?.data![0]?.name} tournament`,
         {
           position: "bottom-right",
           autoClose: 3500,
@@ -96,26 +100,20 @@ export default function Enroll() {
         },
       );
       setSelectedGames("");
-      setTeamName("");
       setTimeout(() => {
         router.push("/");
       }, 4000);
     },
 
     onError: (error) => {
-      if (error.message.includes("cannot enroll team in tournament")) {
-        toast(
-          `${teamName} is already enrolled into ${tournament?.data![0]?.name} tournament`,
-          {
-            position: "bottom-right",
-            autoClose: 5000,
-            closeOnClick: true,
-            draggable: false,
-            type: "error",
-            toastId: 24,
-          },
-        );
-      }
+      toast(error.message, {
+        position: "bottom-right",
+        autoClose: 5000,
+        closeOnClick: true,
+        draggable: false,
+        type: "error",
+        toastId: 24,
+      });
     },
   });
 
@@ -170,7 +168,6 @@ export default function Enroll() {
             e.preventDefault();
             if (
               selectedGames.length <= 0 ||
-              teamName.length <= 0 ||
               (tournament.data && tournament?.data[0]?.id.length <= 0)
             ) {
               toast(`Please fill in necessary details to enter`, {
@@ -187,7 +184,6 @@ export default function Enroll() {
                 tournamentId:
                   tournament.data && (tournament.data[0]?.id as string | any),
                 teamId: selectedGames,
-                teamName: teamName,
               });
             }
           }}
@@ -211,27 +207,21 @@ export default function Enroll() {
               onSelectionChange={(e) => setSelectedGames(Object.values(e)[0])}
               required
             >
-              <>
-              hello
-              </>
-              {/* {
-                teams?.map((match: { teamId: string; teamName: string }) => (
-                  <SelectItem
-                    key={match.teamId}
-                    onClick={() => setTeamName(match.teamName)}
-                    value={match.teamName}
-                  >
-                    {match.teamName}
-                  </SelectItem>
-                )) as []
-              } */}
+              {teams
+                ? teams.map((team) => (
+                    <SelectItem key={team.id} value={team.id}>
+                      {team.team_name}
+                    </SelectItem>
+                  ))
+                : []}
             </Select>
           </div>
 
           <button
             className="m-auto mt-4 flex w-64 justify-center rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-semibold leading-6 text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:bg-slate-500"
             disabled={
-              (enrollTeam.isPending || (teams && teams.length <= 0)) ??
+              enrollTeam.isPending ||
+              (teams && teams.length <= 0) ||
               selectedGames.length <= 0
             }
           >

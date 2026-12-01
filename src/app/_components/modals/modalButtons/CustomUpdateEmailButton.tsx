@@ -1,18 +1,15 @@
 import { Button, useDisclosure } from "@nextui-org/react";
-import { type SessionContextValue } from "next-auth/react";
 import { FaCog } from "react-icons/fa";
 import UpdateEmailModal from "../UpdateEmailModal";
 
 interface CustomUpdateUserEmailButtonTypes {
   newEmail: string;
   oldEmail: string;
-  session: SessionContextValue;
 }
 
 export default function CustomUpdateUserEmailButton({
   oldEmail,
   newEmail,
-  session,
 }: CustomUpdateUserEmailButtonTypes) {
   const { isOpen, onOpen, onOpenChange } = useDisclosure();
 
@@ -34,7 +31,6 @@ export default function CustomUpdateUserEmailButton({
         onOpenChange={onOpenChange}
         newEmail={newEmail}
         oldEmail={oldEmail}
-        session={session}
       />
     </>
   );

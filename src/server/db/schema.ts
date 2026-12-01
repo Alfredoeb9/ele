@@ -8,6 +8,7 @@ import {
   sqliteTableCreator,
   text,
   unique,
+  uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import { type AdapterAccount } from "next-auth/adapters";
 
@@ -70,7 +71,10 @@ export const users = createTable("user", {
   emailVerified: int("emailVerified", { mode: "timestamp" })
     .default(sql`(strftime('%s', 'now'))`),
   image: text("image", { length: 255 }),
-});
+}, (user) => ({
+  emailUnique: uniqueIndex("ele_user_email_unique").on(user.email),
+  usernameUnique: uniqueIndex("ele_user_username_unique").on(user.username),
+}));
 
 export const stripeAccount = createTable("stripe_account", {
   id: integer("id").primaryKey(),
@@ -222,6 +226,31 @@ export const verificationTokens = createTable(
   }),
 );
 
+export const authRecoveryTokens = createTable("auth_recovery_tokens", {
+  tokenHash: text("token_hash", { length: 64 }).primaryKey(),
+  userId: text("user_id", { length: 255 }).notNull(),
+  purpose: text("purpose", {
+    enum: ["email_verification", "password_reset", "email_change"],
+  }).notNull(),
+  targetEmail: text("target_email", { length: 255 }),
+  expiresAt: int("expires_at", { mode: "timestamp" }).notNull(),
+  createdAt: int("created_at", { mode: "timestamp" })
+    .default(sql`(strftime('%s', 'now'))`)
+    .notNull(),
+  consumedAt: int("consumed_at", { mode: "timestamp" }),
+}, (token) => ({
+  userPurposeIndex: index("auth_recovery_tokens_user_purpose_idx").on(
+    token.userId,
+    token.purpose,
+  ),
+}));
+
+export const authRequestLimits = createTable("auth_request_limits", {
+  key: text("key", { length: 64 }).primaryKey(),
+  windowStartedAt: int("window_started_at").notNull(),
+  requestCount: int("request_count").notNull(),
+});
+
 export const transactions = createTable("transactions", {
   transactionId: text("transaction_id", { length: 255 }).primaryKey(),
   transactionsDate: int("created_at", { mode: "timestamp" })
@@ -301,6 +330,7 @@ export const nonCashMatch = createTable(
     gameTitle: text("game_title", { length: 255 }).notNull(),
     teamName: text("team_name", { length: 255 }).notNull(),
     createdBy: text("created_by", { length: 255 }).notNull(),
+    creatorTeamId: text("creator_team_id", { length: 255 }),
     platform: text("platforms", { mode: "json" }).notNull(),
     matchName: text("match_name", { length: 255 }).notNull(),
     matchType: text("match_type", { length: 255 }).notNull(),
@@ -320,10 +350,9 @@ export const nonCashMatch = createTable(
   ],
 );
 
-// the team.id will reference the moneyMatch.createdBy
 export const nonCashMatchRelation = relations(nonCashMatch, ({ one, many }) => ({
   teams: one(teams, {
-    fields: [nonCashMatch.createdBy],
+    fields: [nonCashMatch.creatorTeamId],
     references: [teams.id],
   }),
   gameCategory: one(gameCategory, {
@@ -340,6 +369,7 @@ export const moneyMatch = createTable(
     gameTitle: text("game_title", { length: 255 }).notNull(),
     teamName: text("team_name", { length: 255 }).notNull(),
     createdBy: text("created_by", { length: 255 }).notNull(),
+    creatorTeamId: text("creator_team_id", { length: 255 }),
     platform: text("platforms", { mode: "json" }).notNull(),
     matchName: text("match_name", { length: 255 }).notNull(),
     matchType: text("match_type", { length: 255 }).notNull(),
@@ -359,10 +389,9 @@ export const moneyMatch = createTable(
 
 export type MoneyMatchType = typeof moneyMatch.$inferSelect;
 
-// the team.id will reference the moneyMatch.createdBy
 export const moneyMatchRelation = relations(moneyMatch, ({ one, many }) => ({
   teams: one(teams, {
-    fields: [moneyMatch.createdBy],
+    fields: [moneyMatch.creatorTeamId],
     references: [teams.id],
   }),
   gameCategory: one(gameCategory, {
@@ -469,7 +498,7 @@ export const usersToGroupsRelations = relations(
     }),
     user: one(users, {
       fields: [teamMembersTable.userId],
-      references: [users.email],
+      references: [users.id],
     }),
     invite: one(teamInvites, {
       fields: [teamMembersTable.inviteId],
@@ -532,14 +561,16 @@ export const teamInvitesRelations = relations(teamInvites, ({ one }) => ({
 export const tournamentTeamsEnrolled = createTable(
   "tournament_teams_enrolled",
   {
-    id: text("id", { length: 255 }).primaryKey(),
+    tournamentId: text("tournament_id", { length: 255 }).notNull(),
     teamId: text("team_id", { length: 255 }).notNull(),
     teamName: text("team_name", { length: 255 }).notNull(),
     createdAt: int("created_at", { mode: "timestamp" })
       .default(sql`(strftime('%s', 'now'))`)
       .notNull(),
     updatedAt: int("updated_at", { mode: "timestamp" }),
-  },
+  }, (enrollment) => ({
+    pk: primaryKey({ columns: [enrollment.tournamentId, enrollment.teamId] }),
+  }),
 );
 
 export type TournamentTeamsEnrolled =
@@ -629,12 +660,19 @@ export const notificationsTable = createTable("notifications", {
   from: text("from", { length: 255 }).notNull(),
   resourceId: text("resource_id", { length: 255 }),
   isRead: int("is_read", { mode: "boolean" }).default(false),
+  expiresAt: int("expires_at", { mode: "timestamp" }),
   metaData: text("meta_data", { mode: "json" }).$type<{
     teamId?: string;
     game?: string;
     teamName?: string;
   }>(),
-});
+}, (notification) => ({
+  uniqueTeamInvite: uniqueIndex("team_invites_user_team_unique")
+    .on(notification.userId, notification.resourceId)
+    .where(
+      sql`${notification.type} = 'team-invite' AND ${notification.resourceId} IS NOT NULL`,
+    ),
+}));
 
 export type NotificationType = typeof notificationsTable.$inferSelect;
 
@@ -680,6 +718,7 @@ export const matchesToMoneyMatches = createTable("matches_money_matches", {
 export const matches = createTable("matches", {
   id: text("id", { length: 255 }).primaryKey(),
   teamId: text("team_id", { length: 255 }),
+  acceptingTeamId: text("accepting_team_id", { length: 255 }),
   nonCashMatchId: text("non_cash_match_id", { length: 255 }),
   moneyMatchId: text("money_match_id", { length: 255 }),
 });

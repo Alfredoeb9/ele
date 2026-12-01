@@ -1,39 +1,25 @@
 "use client";
-import { type FormEvent, useState } from "react";
-import { useDispatch } from "react-redux";
-import { verifyEmail } from "@/redux/features/AuthContext";
+
+import { useState, type FormEvent } from "react";
+import { api } from "@/trpc/react";
 
 export const useResend = () => {
-  const dispatch = useDispatch();
-  const [error2, setError] = useState<string>("");
-  const [isLoading2, setIsLoading] = useState<boolean>(false);
+  const [error2, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const mutation = api.user.resendVerification.useMutation();
 
-  const resend = async (e: FormEvent, email: string, path: string) => {
+  const resend = async (e: FormEvent, email: string) => {
     e.preventDefault();
-    setIsLoading(true);
     setError("");
-
-    const response = await fetch("/api/auth/verify-email", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: email, path: path }),
-    });
-
-    const json = await response.json();
-
-    if (!response.ok) {
-      setIsLoading(false);
-      setError(json.error);
-    }
-
-    if (response.ok) {
-      // save to localStorage
-
-      // localStorage.setItem("user", JSON.stringify(json));
-      dispatch(verifyEmail(json));
-      setIsLoading(false);
+    setMessage("");
+    try {
+      setMessage(await mutation.mutateAsync({ email }));
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : "Unable to send verification email.",
+      );
     }
   };
 
-  return { resend, error2, isLoading2 };
+  return { resend, error2, message, isLoading2: mutation.isPending };
 };

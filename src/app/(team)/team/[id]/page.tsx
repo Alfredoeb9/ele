@@ -285,8 +285,6 @@ export default function Team() {
                       Create XP Match
                     </Button>
                     <CustomButton
-                      teamName={team?.team_name!}
-                      game={team?.gameTitle!}
                       teamId={team?.id!}
                     />
                     <Button
@@ -403,12 +401,10 @@ export default function Team() {
 }
 
 interface CustomButtonTypes {
-  teamName: string;
-  game: string;
   teamId: string;
 }
 
-function CustomButton({ teamName, game, teamId }: CustomButtonTypes) {
+function CustomButton({ teamId }: CustomButtonTypes) {
   const { isOpen, onOpen, onOpenChange } = useDisclosure();
 
   return (
@@ -425,8 +421,6 @@ function CustomButton({ teamName, game, teamId }: CustomButtonTypes) {
       <SendTeamInvite
         open={isOpen}
         onOpenChange={onOpenChange}
-        teamName={teamName}
-        game={game}
         teamId={teamId}
       />
     </>

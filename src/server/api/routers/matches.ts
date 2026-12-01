@@ -1,5 +1,14 @@
 import { z } from "zod";
-import { type SQLWrapper, eq, sql, gt } from "drizzle-orm";
+import {
+  and,
+  eq,
+  gt,
+  isNull,
+  lt,
+  sql,
+  type SQLWrapper,
+} from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
 import {
   createTRPCRouter,
   protectedProcedure,
@@ -11,6 +20,7 @@ import {
   moneyMatch,
   nonCashMatch,
   posts,
+  teams,
   teamsToMatches,
   tournamentTeamsEnrolled,
   tournaments,
@@ -141,6 +151,48 @@ export const matchRouter = createTRPCRouter({
       }
     }),
 
+  getMatchToEnroll: publicProcedure
+    .input(z.object({ matchId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      const paid = await ctx.db.query.moneyMatch.findFirst({
+        where: eq(moneyMatch.matchId, input.matchId),
+      });
+      if (paid) {
+        return {
+          matchId: paid.matchId,
+          gameTitle: paid.gameTitle,
+          matchType: paid.matchType,
+          createdBy: paid.createdBy,
+          matchName: paid.matchName,
+          matchEntry: paid.matchEntry,
+          startTime: paid.startTime,
+          rules: paid.rules,
+          teamSize: paid.teamSize,
+          creatorTeamId: paid.creatorTeamId,
+        };
+      }
+
+      const free = await ctx.db.query.nonCashMatch.findFirst({
+        where: eq(nonCashMatch.matchId, input.matchId),
+      });
+      if (!free) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Match not found" });
+      }
+
+      return {
+        matchId: free.matchId,
+        gameTitle: free.gameTitle,
+        matchType: free.matchType,
+        createdBy: free.createdBy,
+        matchName: free.matchName,
+        matchEntry: 0,
+        startTime: free.startTime,
+        rules: free.rules,
+        teamSize: free.teamSize,
+        creatorTeamId: free.creatorTeamId,
+      };
+    }),
+
   // getSingle: publicProcedure.query(({ ctx }) => {
   //   return ctx.db.query.tournaments.findFirst({
   //     where: (tournament, { desc }) => [desc(tournament.id)],
@@ -181,76 +233,208 @@ export const matchRouter = createTRPCRouter({
     .input(
       z.object({
         matchId: z.string().min(1),
-        createrTeamId: z.string().min(1),
         acceptingTeamId: z.string().min(1),
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      try {
-        await ctx.db.transaction(async (tx) => {
-          await tx.insert(matches).values({
-            id: input.matchId,
-            teamId: input.createrTeamId,
+      await ctx.db.transaction(async (tx) => {
+        const [team, matchRecord] = await Promise.all([
+          tx.query.teams.findFirst({
+            where: eq(teams.id, input.acceptingTeamId),
+          }),
+          tx.query.matches.findFirst({
+            where: eq(matches.id, input.matchId),
+          }),
+        ]);
+        if (!team) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "Team not found" });
+        }
+        if (team.userId !== ctx.session.user.id) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "Only the team owner can accept a match.",
           });
+        }
+        if (!matchRecord?.teamId) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "Match not found" });
+        }
+        const [creatorTeam, creatorAssociation] = await Promise.all([
+          tx.query.teams.findFirst({
+            where: eq(teams.id, matchRecord.teamId),
+          }),
+          tx.query.teamsToMatches.findFirst({
+            where: and(
+              eq(teamsToMatches.match_id, input.matchId),
+              eq(teamsToMatches.team_id, matchRecord.teamId),
+            ),
+          }),
+        ]);
+        if (!creatorTeam || !creatorAssociation) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Match creator team is unavailable.",
+          });
+        }
+        if (matchRecord.teamId === team.id) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "A team cannot accept its own match.",
+          });
+        }
 
-          await tx.insert(matches).values({
-            id: input.matchId,
-            teamId: input.acceptingTeamId,
+        const [paid, free] = await Promise.all([
+          tx.query.moneyMatch.findFirst({
+            where: eq(moneyMatch.matchId, input.matchId),
+          }),
+          tx.query.nonCashMatch.findFirst({
+            where: eq(nonCashMatch.matchId, input.matchId),
+          }),
+        ]);
+        const match = paid ?? free;
+        if (!match || match.creatorTeamId !== matchRecord.teamId) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Match creator data is unavailable.",
           });
+        }
+        if (paid && paid.matchEntry > 0) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "Paid match acceptance is disabled until payment and settlement are supported.",
+          });
+        }
+        if (new Date(match.startTime).getTime() <= Date.now()) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "This match is no longer accepting teams.",
+          });
+        }
+        if (
+          team.gameTitle.toLowerCase() !== match.gameTitle.toLowerCase() ||
+          team.teamCategory.toLowerCase() !== match.matchType.toLowerCase() ||
+          creatorTeam.gameTitle.toLowerCase() !== match.gameTitle.toLowerCase() ||
+          creatorTeam.teamCategory.toLowerCase() !== match.matchType.toLowerCase()
+        ) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Team game and category must match the match.",
+          });
+        }
 
-          await tx.insert(teamsToMatches).values({
-            match_id: input.matchId,
-            team_id: input.acceptingTeamId,
+        const [claimed] = await tx
+          .update(matches)
+          .set({ acceptingTeamId: team.id })
+          .where(
+            and(
+              eq(matches.id, input.matchId),
+              eq(matches.teamId, matchRecord.teamId),
+              isNull(matches.acceptingTeamId),
+            ),
+          )
+          .returning({ id: matches.id });
+        if (!claimed) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "This match has already been accepted or closed.",
           });
-          await tx.insert(teamsToMatches).values({
-            match_id: input.matchId,
-            team_id: input.createrTeamId,
-          });
+        }
+
+        await tx.insert(teamsToMatches).values({
+          match_id: input.matchId,
+          team_id: team.id,
         });
-      } catch (error) {
-        throw new Error(error as string);
-      }
+      });
+
+      return { accepted: true };
     }),
 
   enrollTeamToTournament: protectedProcedure
     .input(
       z.object({
-        tournamentId: z.string(),
+        tournamentId: z.string().min(1),
         teamId: z.string().min(1),
-        teamName: z.string().min(1),
       }),
     )
     .mutation(async ({ ctx, input }) => {
       await ctx.db.transaction(async (tx) => {
-        try {
-          // check if team is already enrolled and if not then allow them to enroll
-
-          const teamEnrolled = await tx.insert(tournamentTeamsEnrolled).values({
-            id: input.tournamentId,
-            teamId: input.teamId,
-            teamName: input.teamName,
+        const [tournament, team] = await Promise.all([
+          tx.query.tournaments.findFirst({
+            where: eq(tournaments.id, input.tournamentId),
+          }),
+          tx.query.teams.findFirst({
+            where: eq(teams.id, input.teamId),
+          }),
+        ]);
+        if (!tournament) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Tournament not found.",
           });
-
-          if (!teamEnrolled) throw new Error("Teams is already Enrolled");
-
-          // update enroll number for tournament
-          await tx
-            .update(tournaments)
-            .set({ enrolled: sql`${tournaments.enrolled} + 1` })
-            .where(eq(tournaments.id, input.tournamentId));
-
-          await tx.insert(tournamentsToTeams).values({
-            tournament_id: input.tournamentId,
-            team_id: input.teamId,
-          });
-
-          return true;
-        } catch (error) {
-          throw new Error(
-            "Error cannot enroll team in tournament" + (error as Error).message,
-          );
         }
+        if (!team) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "Team not found." });
+        }
+        if (team.userId !== ctx.session.user.id) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "Only the team owner can enroll this team.",
+          });
+        }
+        if (
+          new Date(tournament.start_time ?? 0).getTime() <= Date.now()
+        ) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "Tournament enrollment is closed.",
+          });
+        }
+        if (
+          team.gameTitle.toLowerCase() !== tournament.game.toLowerCase() ||
+          (tournament.category &&
+            team.teamCategory.toLowerCase() !== tournament.category.toLowerCase())
+        ) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Team game and category do not match this tournament.",
+          });
+        }
+
+        const capacityCondition =
+          tournament.max_teams && tournament.max_teams > 0
+            ? lt(
+                sql`coalesce(${tournaments.enrolled}, 0)`,
+                tournament.max_teams,
+              )
+            : undefined;
+        const [updatedTournament] = await tx
+          .update(tournaments)
+          .set({ enrolled: sql`coalesce(${tournaments.enrolled}, 0) + 1` })
+          .where(
+            and(
+              eq(tournaments.id, tournament.id),
+              ...(capacityCondition ? [capacityCondition] : []),
+            ),
+          )
+          .returning({ id: tournaments.id });
+        if (!updatedTournament) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "Tournament is closed or full.",
+          });
+        }
+
+        await tx.insert(tournamentTeamsEnrolled).values({
+          tournamentId: tournament.id,
+          teamId: team.id,
+          teamName: team.team_name,
+        });
+        await tx.insert(tournamentsToTeams).values({
+          tournament_id: tournament.id,
+          team_id: team.id,
+        });
       });
+
+      return { enrolled: true };
     }),
 
   getEnrolledTeams: publicProcedure
@@ -263,6 +447,6 @@ export const matchRouter = createTRPCRouter({
       return await ctx.db
         .select()
         .from(tournamentTeamsEnrolled)
-        .where(eq(tournamentTeamsEnrolled.id, input.tournamentId));
+        .where(eq(tournamentTeamsEnrolled.tournamentId, input.tournamentId));
     }),
 });

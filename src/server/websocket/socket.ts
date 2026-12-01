@@ -12,6 +12,7 @@ const handler = applyWSSHandler({
   wss,
   router: appRouter,
   createContext: async ({ req, res, ...rest }) => {
+    const clientIp = req.socket.remoteAddress;
     try {
       const user = await getUserFromRequest(req);
 
@@ -20,7 +21,7 @@ const handler = applyWSSHandler({
           .map(([k, v]) => [k ?? "", v !== undefined ? v.toString() : ""] as [string, string])
       );
 
-      return { ...rest, req, res, session: user, db, headers };
+      return { ...rest, req, res, session: user, db, headers, clientIp };
     } catch {
       return {
         ...rest,
@@ -29,6 +30,7 @@ const handler = applyWSSHandler({
         session: null,
         db,
         headers: new Headers(),
+        clientIp,
       };
     }
   },

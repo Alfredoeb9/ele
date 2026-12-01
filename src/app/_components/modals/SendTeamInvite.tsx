@@ -13,16 +13,12 @@ import { ToastContainer, toast } from "react-toastify";
 interface SendTeamInvite {
   open: boolean;
   onOpenChange: () => void;
-  teamName: string;
-  game: string;
   teamId: string;
 }
 
 export default function SendTeamInvite({
   open,
   onOpenChange,
-  teamName,
-  game,
   teamId,
 }: SendTeamInvite) {
   const { onClose } = useDisclosure();
@@ -35,7 +31,7 @@ export default function SendTeamInvite({
     onSuccess: async () => {
       await utils.user.getNotifications.invalidate();
       setUserName("");
-      toast(`Friend request sent to ${userName}`, {
+      toast(`Team invitation sent to ${userName}`, {
         position: "bottom-right",
         autoClose: 3000,
         closeOnClick: true,
@@ -47,7 +43,7 @@ export default function SendTeamInvite({
 
     onError: (e) => {
       if (e.data?.zodError) {
-        e.data?.zodError?.fieldErrors.userName?.map((error) => {
+        e.data?.zodError?.fieldErrors.inviteeUserName?.map((error) => {
           if (error.includes("String must contain at least 1")) {
             toast("Please insert a username", {
               position: "bottom-right",
@@ -69,17 +65,14 @@ export default function SendTeamInvite({
           toastId: 41,
         });
       } else {
-        toast(
-          "There was a service error please try again or open a support ticket",
-          {
-            position: "bottom-right",
-            autoClose: false,
-            closeOnClick: true,
-            draggable: false,
-            type: "error",
-            toastId: 42,
-          },
-        );
+        toast(e.message, {
+          position: "bottom-right",
+          autoClose: false,
+          closeOnClick: true,
+          draggable: false,
+          type: "error",
+          toastId: 42,
+        });
       }
     },
   });
@@ -122,8 +115,6 @@ export default function SendTeamInvite({
 
                       sendRequest.mutate({
                         inviteeUserName: userName,
-                        teamName: teamName,
-                        game: game,
                         teamId: teamId,
                       });
                     }}
