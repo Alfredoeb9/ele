@@ -12,7 +12,13 @@ interface HomeDataProps {
   isError: boolean;
 }
 
-export default function HomeFeaturedGames({ data, error, isLoading, isSuccess, isError }: HomeDataProps) {
+export default function HomeFeaturedGames({
+  data,
+  error,
+  isLoading,
+  isSuccess,
+  isError,
+}: HomeDataProps) {
   if (isLoading) return <h2>Loading...</h2>;
 
   return (
@@ -36,7 +42,7 @@ export default function HomeFeaturedGames({ data, error, isLoading, isSuccess, i
                     .map((set: { id: React.Key; game: string }) => (
                       <Link
                         key={set.id}
-                        href={`/game/${set?.game.replaceAll(" ", "_").toLowerCase()}?tab=community+tournaments`}
+                        href={`/game/${set?.game.replaceAll(" ", "-").toLowerCase()}?tab=community+tournaments`}
                         className={`h-[150px] w-[150px] border-2 border-slate-500 text-white`}
                       >
                         <Image
@@ -52,7 +58,7 @@ export default function HomeFeaturedGames({ data, error, isLoading, isSuccess, i
 
                 <Link
                   href={"/tournaments"}
-                  className="mt-4 flex h-[50px] w-[150px] items-center justify-center border-2 border-slate-500 text-white  md:h-[100px]"
+                  className="mt-4 flex h-[50px] w-[150px] items-center justify-center border-2 border-slate-500 text-white md:h-[100px]"
                 >
                   SEE ALL GAMES
                 </Link>

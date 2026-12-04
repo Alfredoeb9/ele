@@ -9,7 +9,7 @@ import GameTabs from "./GameTabs";
 import Link from "next/link";
 import Image from "next/image";
 import { ToastContainer, toast } from "react-toastify";
-import { RouterOutputs } from "@/trpc/shared";
+import { type RouterOutputs } from "@/trpc/shared";
 import { formatGameNameFromPath } from "@/lib/utils/utils";
 
 type GameData = RouterOutputs["games"]["getSingleGame"];
@@ -20,15 +20,15 @@ type NonCashMatch = GameData["nonCashMatches"][0];
 type RenderDataType = Tournament | MoneyMatch | NonCashMatch;
 
 function isTournamentType(data: RenderDataType): data is Tournament {
-  return 'id' in data && 'name' in data && 'game' in data;
+  return "id" in data && "name" in data && "game" in data;
 }
 
 function isMoneyMatchType(data: RenderDataType): data is MoneyMatch {
-  return 'matchId' in data && 'matchEntry' in data;
+  return "matchId" in data && "matchEntry" in data;
 }
 
 function isNonCashMatchType(data: RenderDataType): data is NonCashMatch {
-  return 'matchId' in data && !('matchEntry' in data);
+  return "matchId" in data && !("matchEntry" in data);
 }
 
 export default function Game() {
@@ -36,22 +36,16 @@ export default function Game() {
   const [value, setValue] = useState("Community Tournaments");
   const [renderData, setRenderData] = useState<RenderDataType[]>([]);
   const [active, setActive] = useState<string>("community tournaments");
-  const [gameFromPath, setGameFromPath] = useState<string>("");
-
-  useEffect(() => {
-    const formattedGameName = formatGameNameFromPath(pathname).toLowerCase(); // Normalize to lowercase
-    setGameFromPath(formattedGameName);
-  }, [pathname]);
+  const gameFromPath = formatGameNameFromPath(pathname).toLowerCase();
 
   const allGames = api.games.getAllGames.useQuery();
 
   const gameData = api.games.getSingleGame.useQuery(
     { gameName: gameFromPath },
-    { 
+    {
       enabled: gameFromPath.length > 0,
       retry: (failureCount, error) =>
-        error.data?.code === "INTERNAL_SERVER_ERROR" &&
-        failureCount < 2, 
+        error.data?.code === "INTERNAL_SERVER_ERROR" && failureCount < 2,
     },
   );
 
@@ -85,8 +79,8 @@ export default function Game() {
 
   if (gameData.isLoading) {
     return (
-      <main className="bg-neutral-600 flex items-center justify-center min-h-screen">
-        <div className="text-white text-xl">Loading game data...</div>
+      <main className="flex min-h-screen items-center justify-center bg-neutral-600">
+        <div className="text-xl text-white">Loading game data...</div>
       </main>
     );
   }
@@ -96,12 +90,13 @@ export default function Game() {
 
   const normalizedGameFromPath = gameFromPath.toLowerCase();
   const isGameInCollection = games.some(
-    (game) => game.game.replaceAll(" ", "-").toLowerCase() === normalizedGameFromPath
+    (game) =>
+      game.game.replaceAll(" ", "-").toLowerCase() === normalizedGameFromPath,
   );
 
-  console.log("gameFromPath", gameFromPath)
-  console.log("normalizedGameFromPath", normalizedGameFromPath)
-  console.log("isGameInCollection", isGameInCollection)
+  console.log("gameFromPath", gameFromPath);
+  console.log("normalizedGameFromPath", normalizedGameFromPath);
+  console.log("isGameInCollection", isGameInCollection);
 
   return (
     <main className="bg-neutral-600">
@@ -144,7 +139,7 @@ export default function Game() {
                     >
                       {game.game}
                     </SelectItem>
-                  )
+                  );
                 })}
               </Select>
             </div>
@@ -161,70 +156,67 @@ export default function Game() {
                   </p>
                 ) : (
                   <>
-                    {renderData?.map(
-                      (data: RenderDataType) => (
-                        <div
-                          key={isTournamentType(data) ? data.id : data.matchId}
-                          className="m-3 flex h-[200px] rounded-xl bg-slate-800 p-2 md:w-[32.3%]"
-                        >
-                          <Image
-                            src={`/images/${isTournamentType(data) ? data.game.replaceAll(" ", "_") : data.gameTitle.replaceAll(" ", "_")}.png`}
-                            alt={`${isTournamentType(data) ? data.game : data.gameTitle} placeholder image`}
-                            width={50}
-                            height={50}
-                            className="mr-2 w-[25%] rounded-md object-contain"
-                          />
-                          <div className="m-auto w-[84%] text-white">
-                            <h2 className="text-base">
-                              <span className="pr-1 font-semibold text-white">
-                                Name:
-                              </span>
-                              {isTournamentType(data)
-                                ? data.name
-                                : data.matchName}
-                            </h2>
-                            <p className="text-slate-200">
-                              <span className="font-semibold text-white">
-                                Date:{" "}
-                              </span>
-                              {new Date(
-                                isTournamentType(data)
-                                  ? (data.start_time as string | number | Date)
-                                  : (data.startTime as string | number | Date),
-                              ).toDateString()}
-                            </p>
-                            <p className="text-slate-200">
-                              <span className="font-semibold text-white">
-                                Time:
-                              </span>{" "}
-                              {new Date(
-                                isTournamentType(data)
-                                  ? (data.start_time as string | number | Date)
-                                  : (data.startTime as string | number | Date),
-                              ).toLocaleTimeString()}
-                            </p>
-                            <p className="pb-4 text-slate-200">
-                              <span className="font-semibold text-white">
-                                Prize:
-                              </span>{" "}
-                              $
-                              {isTournamentType(data) 
-                                ? data.prize 
-                                : isMoneyMatchType(data) 
-                                  ? data.matchEntry 
-                                  : 0
-                              }
-                            </p>
-                            <Link
-                              href={`${isTournamentType(data) ? "/tournaments/" + data.id : "/money-match/" + data.matchId}`}
-                              className="rounded-xl bg-red-500 p-2 text-sm sm:p-1 sm:text-base"
-                            >
-                              View {value.split(" ")[1]}
-                            </Link>
-                          </div>
+                    {renderData?.map((data: RenderDataType) => (
+                      <div
+                        key={isTournamentType(data) ? data.id : data.matchId}
+                        className="m-3 flex h-[200px] rounded-xl bg-slate-800 p-2 md:w-[32.3%]"
+                      >
+                        <Image
+                          src={`/images/${isTournamentType(data) ? data.game.replaceAll(" ", "_") : data.gameTitle.replaceAll(" ", "_")}.png`}
+                          alt={`${isTournamentType(data) ? data.game : data.gameTitle} placeholder image`}
+                          width={50}
+                          height={50}
+                          className="mr-2 w-[25%] rounded-md object-contain"
+                        />
+                        <div className="m-auto w-[84%] text-white">
+                          <h2 className="text-base">
+                            <span className="pr-1 font-semibold text-white">
+                              Name:
+                            </span>
+                            {isTournamentType(data)
+                              ? data.name
+                              : data.matchName}
+                          </h2>
+                          <p className="text-slate-200">
+                            <span className="font-semibold text-white">
+                              Date:{" "}
+                            </span>
+                            {new Date(
+                              isTournamentType(data)
+                                ? (data.start_time as string | number | Date)
+                                : (data.startTime as string | number | Date),
+                            ).toDateString()}
+                          </p>
+                          <p className="text-slate-200">
+                            <span className="font-semibold text-white">
+                              Time:
+                            </span>{" "}
+                            {new Date(
+                              isTournamentType(data)
+                                ? (data.start_time as string | number | Date)
+                                : (data.startTime as string | number | Date),
+                            ).toLocaleTimeString()}
+                          </p>
+                          <p className="pb-4 text-slate-200">
+                            <span className="font-semibold text-white">
+                              Prize:
+                            </span>{" "}
+                            $
+                            {isTournamentType(data)
+                              ? data.prize
+                              : isMoneyMatchType(data)
+                                ? data.matchEntry
+                                : 0}
+                          </p>
+                          <Link
+                            href={`${isTournamentType(data) ? "/tournaments/" + data.id : "/money-match/" + data.matchId}`}
+                            className="rounded-xl bg-red-500 p-2 text-sm sm:p-1 sm:text-base"
+                          >
+                            View {value.split(" ")[1]}
+                          </Link>
                         </div>
-                      ),
-                    )}
+                      </div>
+                    ))}
                   </>
                 )}
               </div>
